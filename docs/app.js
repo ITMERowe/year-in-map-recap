@@ -19,10 +19,10 @@ function say(text, isError) {
   const inStudio = !$('studio').hidden;
   for (const [id, on] of [['status', !inStudio], ['studioStatus', inStudio]]) {
     $(id).textContent = on ? text : '';
-    $(id).className = isError ? 'error' : text.endsWith('…') ? 'busy' : ''; // busy gets a spinner
+    $(id).className = isError ? 'error' : '';
     $(id).role = isError ? 'alert' : 'status';
   }
-  document.body.dataset.state = isError ? 'error' : text === 'Done.' ? 'done' : '';
+  document.body.dataset.state = isError ? 'error' : text === 'Done.' ? 'done' : text.endsWith('…') ? 'busy' : ''; // busy spins over the map
 }
 
 // Swaps home and video screens, cross-fading where the browser supports view transitions.
