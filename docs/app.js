@@ -1,8 +1,9 @@
 // Draws each frame (map + text) on a canvas and encodes an MP4, all inside the browser.
 import { years, prep, normalize } from './prep.js';
-import { story, FPS, INTRO, MODES, modeInfo } from './story.js';
+import { story, FPS, INTRO, MODES, modeInfo } from './story.js?v=5';
 import { demo } from './demo.js';
 import { clipLine } from './clip.js';
+import { followRoads } from './roads.js?v=5';
 
 const { Muxer, ArrayBufferTarget } = Mp4Muxer; // loaded by index.html with an integrity hash
 const W = 1080, H = 1920;
@@ -51,10 +52,21 @@ function setScale(k, width = 540, height = 960) {
 }
 
 async function loadScript(year) {
-  const script = story(prep(timeline, year), year);
+  const data = prep(timeline, year);
+  const roads = (timeline.roads ??= {}); // matched once per year; forgotten together with the file
   say('Loading map…');
   map ??= await (mapReady ??= makeMap()).catch((e) => { $('map').replaceChildren(); mapReady = null; throw e; });
-  return script;
+  say('Following the roads…');
+  data.days = await (roads[year] ??= followRoads(data.days, loadTile).catch((e) => { console.warn(e); return data.days; }));
+  return story(data, year);
+}
+
+// The road data comes from the same map tiles the map draws, so no other server is involved.
+async function loadTile(z, x, y, signal) {
+  const [url] = map.getSource(map.getLayer('roads-main').source).tiles;
+  const reply = await fetch(url.replace('{z}', z).replace('{x}', x).replace('{y}', y), { signal });
+  if (!reply.ok) throw new Error(`Map tile ${reply.status}`);
+  return new Uint8Array(await reply.arrayBuffer());
 }
 
 // Real-time playback on the page. It does not wait for tiles, so it stays smooth.
@@ -325,6 +337,15 @@ function drawToday(lines, head, mode) {
 
 const mix = (a, b, t) => a + (b - a) * t;
 
+// The first part (t, 0 to 1) of a path, ending exactly there.
+function along(path, t) {
+  const steps = path.slice(1).map((c, i) => Math.hypot(c[0] - path[i][0], c[1] - path[i][1]));
+  let left = t * steps.reduce((a, b) => a + b, 0), i = 0;
+  while (i < steps.length - 1 && left > steps[i]) left -= steps[i++];
+  const part = steps[i] ? Math.min(1, left / steps[i]) : 1;
+  return [...path.slice(1, i + 1), [mix(path[i][0], path[i + 1][0], part), mix(path[i][1], path[i + 1][1], part)]];
+}
+
 // Plays a script in real time at the screen's refresh rate, blending between the 30 fps video frames.
 async function animate(script, run, { speed = 1, from = 0, demo = false, zoom = 0 } = {}) {
   const frames = script.frames();
@@ -339,8 +360,10 @@ async function animate(script, run, { speed = 1, from = 0, demo = false, zoom = 
     while (index < Math.min(script.total - 1, Math.floor(at) + 1)) next();
     if (demo && b.finale) return;
     const t = Math.min(1, Math.max(0, at - (index - 1)));
-    const glide = a.head && b.head && a.date === b.date && a.mode === b.mode;
-    const head = glide ? [mix(a.head[0], b.head[0], t), mix(a.head[1], b.head[1], t)] : b.head;
+    // Between two frames the dot follows the road it passed (trail), not the straight line.
+    const glide = a.head && b.trail?.length && a.date === b.date && a.trip === b.trip;
+    const passed = glide ? along([a.head, ...b.trail], t) : [b.head];
+    const head = passed.at(-1);
     const camera = {
       center: [mix(a.camera.center[0], b.camera.center[0], t), mix(a.camera.center[1], b.camera.center[1], t)],
       zoom: mix(a.camera.zoom, b.camera.zoom, t), pitch: mix(a.camera.pitch, b.camera.pitch, t),
@@ -351,7 +374,7 @@ async function animate(script, run, { speed = 1, from = 0, demo = false, zoom = 
     // The last line ends at the dot, so it grows with it.
     let lines = b.lines;
     const tip = lines.at(-1);
-    if (head && tip && String(tip[1].at(-1)) === String(b.head)) lines = [...lines.slice(0, -1), [tip[0], [...tip[1].slice(0, -1), head]]];
+    if (glide) lines = [...lines.slice(0, -1), [tip[0], [...tip[1].slice(0, -b.trail.length), ...passed]]];
     shownLines = lines.slice();
     applyToMap({ past: b.past, end: b.end, camera });
     map.redraw();

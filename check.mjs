@@ -2,7 +2,8 @@ import { clipLine } from './docs/clip.js';
 import assert from 'node:assert/strict';
 import { demos } from './docs/demo.js';
 import { prep, years, normalize } from './docs/prep.js';
-import { story, FPS, heatScale, join, modeInfo } from './docs/story.js';
+import { story, FPS, heatScale, join, modeInfo, merc, unmerc } from './docs/story.js';
+import { followRoads } from './docs/roads.js';
 
 const at = (h) => `2026-10-02T${h}:00:00.000+07:00`;
 const timeline = { semanticSegments: [
@@ -88,6 +89,45 @@ assert.equal(survived.totalKm, 0);
 assert.equal([...story(survived, '2026').frames()].length, 45 * FPS);
 assert.equal(modeInfo('constructor')[1], 'Other');
 assert.deepEqual(normalize([{ startTime: at('09'), endTime: at('10'), activity: { start: 'x', end: 'y' } }]).semanticSegments[0].activity, undefined);
+
+// Vehicles follow the roads of a map tile. This builds a real vector tile from [class, points, brunnel] lines.
+const varint = (n) => (n < 128 ? [n] : [(n % 128) + 128, ...varint(Math.floor(n / 128))]);
+const field = (id, body) => [...varint(id * 8 + 2), ...varint(body.length), ...body];
+const word = (text) => [...new TextEncoder().encode(text)];
+const tile = (lines) => new Uint8Array(field(3, [
+  ...field(1, word('transportation')), ...field(3, word('class')), ...field(3, word('brunnel')),
+  ...lines.flatMap(([kind, , brunnel = '']) => [kind, brunnel].flatMap((v) => field(4, field(1, word(v))))),
+  ...lines.flatMap(([, points], i) => {
+    const moves = points.flatMap((p, k) => [...(k === 1 ? varint((points.length - 1) * 8 + 2) : k ? [] : [9]), ...[0, 1].flatMap((x) => { const d = p[x] - (points[k - 1]?.[x] ?? 0); return varint(d < 0 ? -2 * d - 1 : 2 * d); })]);
+    return field(2, [...field(2, [0, ...varint(2 * i), 1, ...varint(2 * i + 1)]), 3 * 8, 2, ...field(4, moves)]);
+  }),
+]));
+const [X, Y] = [2100, 1400]; // a tile at about 49° N; positions below are inside it, 1 unit = 1.6 m
+const place = ([x, y]) => unmerc([(X + x / 4096) / 4096, (Y + y / 4096) / 4096]);
+const inTile = (c) => merc(c).map((v, k) => Math.round((v * 4096 - [X, Y][k]) * 4096));
+const drive = async (lines, points, mode = 'IN_PASSENGER_VEHICLE', load = async () => tile(lines)) => {
+  const days = [{ date: '2026-10-02', km: 1, points: points.map((p) => ({ c: place(p), mode, trip: 0 })) }];
+  const [day] = await followRoads(days, load);
+  return { raw: day.points.every((p, i) => p === days[0].points[i]), path: day.points.map((p) => inTile(p.c)), points: day.points };
+};
+const has = (path, spot) => path.some((p) => Math.hypot(p[0] - spot[0], p[1] - spot[1]) < 3);
+const bend = [['primary', [[1000, 1000], [1400, 1000]]], ['minor', [[1400, 1001], [1400, 1300]]]];
+const ends = [[1010, 1005], [1395, 1290]];
+const turned = await drive(bend, ends);
+assert.ok(has(turned.path, [1400, 1000]), 'the car turns at the corner');
+assert.deepEqual([turned.path[0], turned.path.at(-1)], ends); // still starts and stops where it did
+assert.ok(Math.abs(turned.points.reduce((n, p) => n + (p.leg?.[2] ?? 0), 0) - 1) < 1e-9); // same screen time as before
+assert.ok(has((await drive([['secondary', [[1000, 1000], [1800, 1000]]], ['secondary', [[1400, 900], [1400, 1400]]]], ends)).path, [1400, 1000]), 'roads that cross are joined');
+assert.ok((await drive([['secondary', [[1000, 1000], [1800, 1000]]], ['secondary', [[1400, 900], [1400, 1400]], 'bridge']], ends)).raw, 'no turn off a bridge');
+// Without one clear route the points stay exactly as they were.
+assert.ok((await drive([['minor', [[1000, 1000], [1400, 1000], [1400, 1300]]], ['minor', [[1000, 1000], [1000, 1300], [1400, 1300]]]], [[1000, 1000], [1400, 1300]])).raw, 'two equal ways round a block');
+assert.ok((await drive([['minor', [[1000, 1000], [1000, 2500], [1400, 2500], [1400, 1000]]]], [[1000, 1000], [1400, 1000]])).raw, 'long detour');
+assert.ok((await drive(bend, [[1010, 1100], [1300, 1290]])).raw, 'too far from any road');
+assert.ok((await drive(bend, ends, 'WALKING')).raw && (await drive(bend, ends, 'IN_TRAIN')).raw, 'only the right network');
+assert.ok((await drive(bend, ends, undefined, async () => { throw new Error('offline'); })).raw, 'no tiles');
+assert.ok((await drive(bend, ends, undefined, async () => new Uint8Array([26, 200, 1, 255, 255, 7]))).raw, 'damaged tile');
+// The video keeps its length and frames also with the added corners.
+assert.equal([...story({ ...out, days: [{ date: '2026-10-02', km: 1, points: turned.points }] }, '2026').frames()].length, 45 * FPS);
 console.log('ok');
 
 // A long leg is cut at the view box; one that misses the box is dropped.

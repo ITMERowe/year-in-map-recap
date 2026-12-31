@@ -14,7 +14,7 @@ export const MODES = {
 export const modeInfo = (m) => (Object.hasOwn(MODES, m) ? MODES[m] : ['#a5a7ab', 'Other', '#ffffff']);
 
 export const merc = ([lng, lat]) => [(lng + 180) / 360, (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2];
-const unmerc = ([x, y]) => [x * 360 - 180, (Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180) / Math.PI];
+export const unmerc = ([x, y]) => [x * 360 - 180, (Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180) / Math.PI];
 
 // Camera that fits the points in the clear middle of the 540x960 frame.
 function fit(points, width = 360, height = 420) {
@@ -129,9 +129,14 @@ export function story(data, year) {
   const finale = fit(data.days.flatMap((d) => d.points.map((p) => p.c)), 420, 260);
   finale.y += 90 / (512 * 2 ** finale.zoom);
   // Within a day, time follows distance (square root), so a long drive is not over in a blink.
+  // A piece of road takes its share of the straight line it replaced (leg, see roads.js).
   const paths = data.days.map((d) => {
     let total = 0;
-    return d.points.map((p, i) => (total += i ? 0.15 + (d.points[i - 1].trip === p.trip ? Math.sqrt(Math.min(20, km(d.points[i - 1].c, p.c))) : 0) : 0));
+    return d.points.map((p, i) => {
+      if (!i) return 0;
+      const before = d.points[i - 1], [from, to, share] = p.leg ?? [before.c, p.c, 1];
+      return (total += share * (0.15 + (before.trip === p.trip ? Math.sqrt(Math.min(20, km(from, to))) : 0)));
+    });
   });
   // Point index (with fraction) reached at frame i of day d. The draw finishes at 85% of the day, then holds.
   const position = (d, i) => {
@@ -186,12 +191,15 @@ export function story(data, year) {
       const n = lengths[d];
       let next = 0;
       for (let i = 1; i <= n; i++) {
-        const pos = position(d, i);
+        const pos = position(d, i), from = next;
         for (; next <= Math.floor(pos); next++) add(day.points[next], day.points[next - 1]);
         const a = day.points[Math.floor(pos)], b = day.points[Math.ceil(pos)], f = pos % 1;
         const head = a.trip === b.trip ? [a.c[0] + (b.c[0] - a.c[0]) * f, a.c[1] + (b.c[1] - a.c[1]) * f] : a.c;
         const today = a.trip === b.trip && f ? [...lines.slice(0, -1), [a.mode, [...lines.at(-1)[1], head]]] : lines;
-        yield { ...base, past, lines: today, head, mode: a.mode, camera: camera(), sub: `Day ${d + 1} of ${data.days.length}`, date: fmtDate(day.date), km: num(kmBefore + day.km * (pos / (day.points.length - 1 || 1))) };
+        // trail: where the dot went since the last frame, corners included. trip: which trip it is on.
+        const trail = day.points.slice(from, next).map((p) => p.c);
+        if (today !== lines) trail.push(head);
+        yield { ...base, past, lines: today, head, trail, trip: a.trip, mode: a.mode, camera: camera(), sub: `Day ${d + 1} of ${data.days.length}`, date: fmtDate(day.date), km: num(kmBefore + day.km * Math.min(1, i / (n * 0.85))) };
       }
       kmBefore += day.km;
       if (draw) {

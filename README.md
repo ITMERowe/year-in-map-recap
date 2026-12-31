@@ -11,6 +11,7 @@ Turns a Google Maps Timeline export into a 45-second 1080x1920 map video for Ins
 - Your file is read in the page and kept in memory only. No cookies, storage, analytics or server.
 - A Content Security Policy blocks every network address except the CDN files below and the map tiles.
 - The two libraries are pinned to one version with an integrity hash, so a changed file will not run.
+- Car, motorcycle, bus, taxi, train and metro lines are moved onto roads and tracks inside the page (`docs/roads.js`), using the same map tiles. No routing service is used. This loads the map tiles (up to 10 km wide) along your vehicle trips, at most 100 per year of data.
 - The map server (OpenFreeMap) sees which map areas your browser loads, and your IP address. So does the CDN (jsDelivr) for your IP address.
 
 ## Run locally
@@ -36,4 +37,4 @@ Map tiles: OpenFreeMap / OpenMapTiles. Map data: © OpenStreetMap contributors (
 - Only tested with one real Timeline file, with one year and no flights. Flight drawing is checked with made-up data only.
 - On a slow connection, parts of the live map can stay blank for a moment until tiles arrive.
 - Not uploaded to Instagram. Text placement against the Reels buttons is estimated.
-- Distances and travel modes are Google's guesses. Where GPS is sparse, the path is a straight line.
+- Distances and travel modes are Google's guesses. Vehicle lines follow the most likely road. Where no road is clearly right, the path stays a straight line. A snapped road can still be the wrong one.
