@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>File picker test</title>
+<style>
+  body { margin: 0; padding: 16px; background: #141517; color: #f5f5f4; font: 16px/1.5 system-ui, sans-serif; color-scheme: dark; }
+  label { display: block; margin: 0 0 14px; padding: 12px; border: 1px solid #35373b; border-radius: 10px; font-weight: 700; }
+  input { display: block; margin-top: 8px; max-width: 100%; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+</style>
+<h1>File picker test</h1>
+<p>Pick your Timeline file with each button, then screenshot the text below. Only sizes are shown. Nothing is sent anywhere.</p>
+<label>Way 1: normal<input type="file"></label>
+<label>Way 2: several files<input type="file" multiple></label>
+<label>Way 3: documents<input type="file" accept="application/octet-stream,text/plain,application/json"></label>
+<pre id="out" aria-live="polite"></pre>
+<script src="pick-test.js"></script>
+</html>
