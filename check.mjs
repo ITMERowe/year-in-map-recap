@@ -29,6 +29,7 @@ const frames = [...script.frames()];
 assert.equal(frames.length, script.total);
 assert.equal(script.total, 45 * FPS);
 assert.equal(frames.at(-1).km, '2');
+assert.deepEqual([frames.at(-1).summary.title, frames[2 * FPS].date, frames.at(-1).summary.stats[1][1]], ['Oct 2026', '2 Oct 2026', '1h 0m']); // dates and numbers read the same from the shared formatters
 assert.equal(frames.at(-1).end, 1);
 assert.throws(() => story(prep(timeline, '2024'), '2024'), /No travel/);
 // iPhone shape: bare array, geo: strings, minute offsets, no distance.

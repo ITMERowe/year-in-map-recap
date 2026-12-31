@@ -27,8 +27,11 @@ function fit(points, width = 360, height = 420) {
   return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, zoom: Math.max(1.5, Math.min(12.8, zoom)) };
 }
 
-const fmtDate = (s, opts = { day: 'numeric', month: 'short', year: 'numeric' }) => new Date(s + 'T00:00:00Z').toLocaleDateString('en-GB', { ...opts, timeZone: 'UTC' });
-const num = (n) => Math.round(n).toLocaleString('en-US');
+// The formatters are made once: making one takes longer than drawing a frame, and every frame has a date and a distance.
+const dates = (opts) => new Intl.DateTimeFormat('en-GB', { ...opts, timeZone: 'UTC' });
+const DAY = dates({ day: 'numeric', month: 'short', year: 'numeric' }), MONTH = dates({ month: 'short' }), NUMBER = new Intl.NumberFormat('en-US');
+const fmtDate = (s, how = DAY) => { const d = new Date(s + 'T00:00:00Z'); return isNaN(d) ? 'Invalid Date' : how.format(d); };
+const num = (n) => NUMBER.format(Math.round(n));
 
 // How often each stretch is travelled. A cell (~200 m) counts once per trip that crosses it.
 const CELL = 0.002;
@@ -111,7 +114,7 @@ export function framing(days) {
 // still image does not need the whole video script.
 export function card(data, year) {
   if (!data.days.length) throw new Error(`No travel found in ${year}`);
-  const month = (d) => fmtDate(d.date, { month: 'short' });
+  const month = (d) => fmtDate(d.date, MONTH);
   const [first, last] = [month(data.days[0]), month(data.days.at(-1))];
   const period = `${first === last ? first : `${first} – ${last}`} ${year}`;
   // The end card needs the route higher up, leaving room for the numbers below it.

@@ -1,7 +1,7 @@
 // Moves sparse vehicle points onto the roads and tracks of the map tiles, all inside the browser.
 // Between two points the line takes the best route over the network. Roads that other trips use are
 // preferred, so a way travelled every day becomes one line. Without any route the line stays straight.
-import { merc, unmerc } from './story.js?v=7';
+import { merc, unmerc } from './story.js?v=8';
 
 // Which map lines a way of travelling can use, each with its cost per metre: the lower, the more likely.
 const NETWORKS = [
