@@ -274,7 +274,11 @@ function highlight(end) {
   sentEnd = end;
   map.setPaintProperty('veil', 'background-opacity', 0.6 * end);
   map.setPaintProperty('path-line', 'line-opacity', byHeat(mix(0.28, 0.85, end), mix(0.75, 0.95, end), 1));
-  map.setPaintProperty('path-glow', 'line-opacity', byHeat(0.2 * end, mix(0.12, 0.3, end), 0.75));
+  // Seen from far out, many nearly equal routes melt into a blob: tighten the lines and calm the glow.
+  map.setPaintProperty('path-line', 'line-width', mix(3, 2.2, end));
+  map.setPaintProperty('path-glow', 'line-width', mix(12, 6, end));
+  map.setPaintProperty('path-glow', 'line-blur', mix(9, 5, end));
+  map.setPaintProperty('path-glow', 'line-opacity', byHeat(0.04 * end, mix(0.12, 0.08, end), mix(0.75, 0.25, end)));
 }
 
 // Moves the camera and, once a day, hands the map the finished days.
