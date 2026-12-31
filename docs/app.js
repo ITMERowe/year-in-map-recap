@@ -138,7 +138,9 @@ $('file').addEventListener('change', async () => {
     say('Reading file…');
     // Keep only the trips and visits. The rest of the export (raw location signals, saved home and
     // work) is dropped at once. Nothing is stored or uploaded; closing the tab forgets it all.
-    const { semanticSegments } = normalize(JSON.parse(await file.text())) ?? {};
+    const text = await file.text();
+    if (!text.trim()) throw new Error(`Your phone handed over an empty ${file.name}. Check its size in your Files app. If it is 0 B, export again. If not, pick it from Downloads, not Recent or Drive.`);
+    const { semanticSegments } = normalize(JSON.parse(text)) ?? {};
     timeline = { semanticSegments };
     $('file').value = '';
     const list = years(timeline);
@@ -156,7 +158,7 @@ $('file').addEventListener('change', async () => {
   } catch (e) {
     // Name the file, its size and the reason, so a half-copied or wrong file can be told apart.
     const which = `${file.name} (${(file.size / 1e6).toFixed(1)} MB)`;
-    say(e instanceof SyntaxError ? `${which} is not a complete JSON file. ${e.message.slice(0, 90)} [v2]` : e.message, true);
+    say(e instanceof SyntaxError ? `${which} is not a complete JSON file. ${e.message.slice(0, 90)} [v3]` : e.message, true);
     playDemo();
   }
 });
