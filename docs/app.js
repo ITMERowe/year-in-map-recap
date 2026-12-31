@@ -141,6 +141,7 @@ $('file').addEventListener('change', async () => {
   const file = $('file').files[0];
   if (!file) return; // the picker was cancelled
   playing++;
+  canvas.style.opacity = '0'; // the demo fades away while the file loads; the next frame drawn brings the map back
   $('play').disabled = $('go').disabled = $('card').disabled = $('year').disabled = true;
   timeline = null; // forget the previous file before reading the next
   $('options').close();
@@ -416,6 +417,7 @@ function dot(x, y, mode, alpha) {
 }
 
 function compose(f, mapOnly = false) {
+  canvas.style.opacity = '';
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(map.getCanvas(), 0, 0, canvas.width, canvas.height);
   drawToday(f.lines, f.head, f.mode);

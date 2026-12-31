@@ -30,7 +30,7 @@
   /* One screen: full-bleed map, panel under it. Nothing scrolls. */
   main { height: 100%; height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   .stage { position: relative; min-height: 0; background: var(--panel); }
-  canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transition: opacity .6s ease; }
   .credit { position: absolute; right: 8px; bottom: 6px; font-size: .625rem; color: var(--muted); }
   .panel { padding: 16px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); background: var(--bg); max-height: 100dvh; overflow: auto; }
   .dock { display: grid; gap: 10px; }
@@ -213,5 +213,5 @@
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js" integrity="sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/build/mp4-muxer.js" integrity="sha384-wr0AQH9RBAKio/g7bHM5245MBCU5B/b0Y9u42cTxRYQQJXKEijZvWEJKL9JG26hs" crossorigin="anonymous"></script>
 <script type="module" src="ui.js?v=4"></script>
-<script type="module" src="app.js?v=9"></script>
+<script type="module" src="app.js?v=10"></script>
 </html>
