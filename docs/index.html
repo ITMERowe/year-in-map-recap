@@ -109,9 +109,9 @@
     ::view-transition-old(panel) { animation: .14s ease-out both leave; }
     ::view-transition-new(panel) { animation: .28s var(--out) 60ms both rise; }
     @keyframes leave { to { opacity: 0; } }
-    /* Things that appear inside the studio: progress bar, status, share and save buttons. */
-    #progress, #studioStatus, #download, #share { transition: opacity .2s var(--out), transform .2s var(--out), display .2s allow-discrete; }
-    @starting-style { #progress, #studioStatus, #download, #share { opacity: 0; transform: translateY(6px); } }
+    /* Things that appear inside the studio: progress bar, status. */
+    #progress, #studioStatus { transition: opacity .2s var(--out), transform .2s var(--out), display .2s allow-discrete; }
+    @starting-style { #progress, #studioStatus { opacity: 0; transform: translateY(6px); } }
     progress::-webkit-progress-value { transition: inline-size .2s linear; }
     dialog::backdrop { transition: background-color .3s, display .3s allow-discrete, overlay .3s allow-discrete; }
     @starting-style { dialog[open]::backdrop { background-color: transparent; } }
@@ -149,8 +149,7 @@
         <button class="btn tile accent m-lift" id="go" type="button" disabled><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12m0 0-5-5m5 5 5-5M5 20h14"/></svg><span>Download video</span></button>
         <button class="btn tile m-lift" id="card" type="button" disabled><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12m0 0-5-5m5 5 5-5M5 20h14"/></svg><span>Download image</span></button>
       </div>
-      <button class="btn accent m-lift" id="share" type="button" hidden>Share or save to phone</button>
-      <a id="download" class="btn m-lift" hidden>Save it again</a>
+      <a id="download" hidden></a>
       <div class="row">
         <button class="btn quiet m-lift" id="play" type="button" disabled><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4"/></svg>Replay</button>
         <button class="btn quiet m-lift" type="button" data-open="options"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10m4 0h2M4 17h2m4 0h10M16 4v6M8 14v6"/></svg>Options</button>
@@ -200,5 +199,5 @@
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js" integrity="sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/build/mp4-muxer.js" integrity="sha384-wr0AQH9RBAKio/g7bHM5245MBCU5B/b0Y9u42cTxRYQQJXKEijZvWEJKL9JG26hs" crossorigin="anonymous"></script>
 <script type="module" src="ui.js?v=2"></script>
-<script type="module" src="app.js?v=5"></script>
+<script type="module" src="app.js?v=6"></script>
 </html>

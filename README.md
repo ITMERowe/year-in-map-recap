@@ -30,8 +30,8 @@ Map tiles: OpenFreeMap / OpenMapTiles. Map data: © OpenStreetMap contributors (
 ## Not verified
 
 - The video, live playback, demo animation and screen transitions were not watched in motion. Only still frames were checked.
-- The story image and the share button were not tried on a real phone.
-- Not deployed to GitHub Pages. Tested from a local server in Edge only, not Chrome, Firefox, Safari or a real phone. The phone share button and screen wake lock never ran.
+- The story image download was not tried on a real phone.
+- Video download was not tried on a real phone. Safari and Firefox were not tried. The screen wake lock never ran.
 - iPhone export support was built from third-party parser code, never tried with a real iPhone file. The export steps in the guide come from third-party guides.
 - Only tested with one real Timeline file, with one year and no flights. Flight drawing is checked with made-up data only.
 - On a slow connection, parts of the live map can stay blank for a moment until tiles arrive.

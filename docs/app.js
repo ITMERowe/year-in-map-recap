@@ -59,7 +59,6 @@ async function loadScript(year) {
 // Real-time playback on the page. It does not wait for tiles, so it stays smooth.
 async function play() {
   const run = ++playing;
-  $('download').hidden = true;
   let hidden;
   try {
     const script = await loadScript(year());
@@ -129,7 +128,6 @@ $('file').addEventListener('change', async () => {
   const file = $('file').files[0];
   if (!file) return; // the picker was cancelled
   playing++;
-  $('download').hidden = $('share').hidden = true;
   $('play').disabled = $('go').disabled = $('card').disabled = $('year').disabled = true;
   timeline = null; // forget the previous file before reading the next
   $('options').close();
@@ -166,7 +164,6 @@ $('file').addEventListener('change', async () => {
 $('card').addEventListener('click', async () => {
   playing++;
   busy(true);
-  $('download').hidden = $('share').hidden = true;
   try {
     await storyImage(year());
   } catch (e) {
@@ -186,7 +183,6 @@ $('go').addEventListener('click', async () => {
   busy(true);
   $('go').disabled = false;
   $('go').lastElementChild.textContent = 'Cancel';
-  $('download').hidden = $('share').hidden = true;
   // Keeps a phone screen awake while encoding; not every browser has it.
   const lock = await navigator.wakeLock?.request('screen').catch(() => null);
   try {
@@ -451,21 +447,13 @@ function compose(f, mapOnly = false) {
   text(CREDIT, 36, 792, 10, { alpha: 0.55 * f.end });
 }
 
-// Hands the finished file over. Phones get a share button (save to Photos, send to Instagram);
-// elsewhere it downloads straight away.
+// Saves the finished file to the device's downloads.
 function deliver(data, name, type) {
   if (url) URL.revokeObjectURL(url);
   url = URL.createObjectURL(new Blob([data], { type }));
   $('download').href = url;
   $('download').download = name;
-  $('download').hidden = false;
-  const file = new File([data], name, { type });
-  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
-    $('share').onclick = () => navigator.share({ files: [file] }).catch(() => {});
-    $('share').hidden = false;
-  } else {
-    $('download').click();
-  }
+  $('download').click();
 }
 
 // The end card alone, as a 1080x1920 picture for Instagram Stories.
