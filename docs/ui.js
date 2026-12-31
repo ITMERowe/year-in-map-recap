@@ -33,6 +33,7 @@ let shown = false;
 file.addEventListener('click', (e) => {
   if (shown || !/Android/.test(navigator.userAgent)) return;
   e.preventDefault();
+  document.getElementById('options').close();
   help.showModal();
 });
 document.getElementById('pickgo').onclick = () => {

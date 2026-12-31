@@ -1,4 +1,4 @@
-# Travel Reel
+# Your year on the map
 
 Turns a Google Maps Timeline export into a 45-second 1080x1920 map video for Instagram Reels, or a still end card for Stories. It runs fully in the browser; the file is never uploaded.
 
