@@ -1,9 +1,9 @@
 // Draws each frame (map + text) on a canvas and encodes an MP4, all inside the browser.
-import { years, prep, normalize } from './prep.js';
-import { story, FPS, INTRO, MODES, modeInfo } from './story.js?v=5';
+import { years, prep, normalize, cities } from './prep.js?v=2';
+import { story, card, FPS, INTRO, MODES, modeInfo } from './story.js?v=7';
 import { demo } from './demo.js';
 import { clipLine } from './clip.js';
-import { followRoads } from './roads.js?v=5';
+import { followRoads } from './roads.js?v=7';
 
 const { Muxer, ArrayBufferTarget } = Mp4Muxer; // loaded by index.html with an integrity hash
 const W = 1080, H = 1920;
@@ -51,15 +51,16 @@ function setScale(k, width = 540, height = 960) {
   canvas.height = height * k;
 }
 
-async function loadScript(year) {
+async function loadData(year) {
   const data = prep(timeline, year);
   const roads = (timeline.roads ??= {}); // matched once per year; forgotten together with the file
   say('Loading map…');
   map ??= await (mapReady ??= makeMap()).catch((e) => { $('map').replaceChildren(); mapReady = null; throw e; });
   say('Following the roads…');
   data.days = await (roads[year] ??= followRoads(data.days, loadTile).catch((e) => { console.warn(e); return data.days; }));
-  return story(data, year);
+  return data;
 }
+const loadScript = async (year) => story(await loadData(year), year);
 
 // The road data comes from the same map tiles the map draws, so no other server is involved.
 async function loadTile(z, x, y, signal) {
@@ -175,16 +176,97 @@ $('file').addEventListener('change', async () => {
   }
 });
 
+// The image sheet: the whole year first, then one story image per city. An image is drawn when its slide
+// is in view or next in line, so a phone never draws more than it shows.
 $('card').addEventListener('click', async () => {
-  playing++;
-  busy(true);
+  const run = ++playing, inYear = year(); // closing the sheet starts the preview, which bumps `playing` and stops this
+  const track = $('slides'), status = $('imageStatus'), save = $('saveImage');
+  let slides = [], now = 0, drawing = false;
+  const show = () => {
+    const { name, png } = slides[now];
+    save.disabled = !png;
+    status.textContent = (png ? name : 'Drawing…') + (slides.length > 1 ? ` · ${now + 1} of ${slides.length}` : '');
+    [...$('dots').children].forEach((dot, i) => dot.setAttribute('aria-current', i === now));
+  };
+  const draw = async () => {
+    if (drawing) return;
+    drawing = true;
+    try {
+      for (let s; (s = [slides[now], slides[now + 1]].find((s) => s && !s.png)); ) {
+        const frame = card(s.data, inYear);
+        await drawMap(frame);
+        if (run !== playing) return;
+        if (s.centre) {
+          s.name = cityName(s.centre) ?? s.name;
+          Object.assign(frame.summary, { title: s.name, sub: frame.period });
+        }
+        compose(frame);
+        const png = await new Promise((ok) => canvas.toBlob(ok, 'image/png'));
+        if (run !== playing) return;
+        s.img.src = URL.createObjectURL(png);
+        s.img.alt = `Story image: ${s.name}`;
+        s.png = png;
+        show();
+      }
+    } catch (e) {
+      status.textContent = e.message;
+    }
+    drawing = false;
+  };
+  const step = () => track.children[1].offsetLeft - track.children[0].offsetLeft;
+  track.onscroll = () => {
+    const at = slides.length > 1 ? Math.round(track.scrollLeft / step()) : 0;
+    if (at === now || !slides[at]) return;
+    now = at;
+    show();
+    draw();
+  };
+  save.onclick = () => {
+    const { name, png, centre } = slides[now];
+    const city = centre ? `-${name.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '-')}` : '';
+    deliver(png, `travel-${inYear}${city}-story.png`, 'image/png');
+  };
+  $('images').onclose = () => {
+    track.onscroll = null; // emptying the track scrolls it
+    for (const { img } of slides) URL.revokeObjectURL(img.src);
+    track.replaceChildren();
+    play();
+  };
+  save.disabled = true;
+  status.textContent = 'Drawing…';
+  $('dots').replaceChildren();
+  $('images').showModal();
   try {
-    await storyImage(year());
+    const data = await loadData(inYear);
+    if (run !== playing) return;
+    say('');
+    slides = [{ name: 'Whole year', data }, ...cities(data).map((c, i) => ({ name: `City ${i + 1}`, ...c }))];
+    for (const s of slides) s.img = Object.assign(new Image(), { alt: '' });
+    track.replaceChildren(...slides.map((s) => s.img));
+    if (slides.length > 1) $('dots').replaceChildren(...slides.map(({ name }, i) => {
+      const button = Object.assign(document.createElement('button'), { type: 'button', onclick: () => track.scrollTo({ left: i * step() }) });
+      button.setAttribute('aria-label', name);
+      return button;
+    }));
+    web = 0;
+    setScale(2);
+    show();
+    draw();
   } catch (e) {
-    say(e.message, true);
+    status.textContent = e.message;
   }
-  busy(false);
 });
+
+// The name of the city at a spot, from the place names in the map tiles that are already loaded.
+// rank is 1 for a world city and grows as places get smaller. Each km away counts as one rank, not being a city as ten.
+function cityName(centre) {
+  let name, best = 50;
+  for (const { properties: p, geometry } of map.querySourceFeatures(map.getLayer('roads-main').source, { sourceLayer: 'place' })) {
+    const score = (p.rank ?? 25) + maplibregl.LngLat.convert(geometry.coordinates).distanceTo(maplibregl.LngLat.convert(centre)) / 1000 + (p.class === 'city' ? 0 : 10);
+    if (['city', 'town', 'village'].includes(p.class) && score < best) [name, best] = [p.name_en ?? p['name:latin'] ?? p.name, score];
+  }
+  return name;
+}
 
 $('year').addEventListener('change', () => { $('options').close(); play(); });
 $('play').addEventListener('click', play);
@@ -461,7 +543,7 @@ function compose(f, mapOnly = false) {
   shade(566 + bottom, height, 0.94 * f.end, 0.97 * f.end, width);
   at(top);
   text(f.summary.title, 36, 158, 44, { weight: 800, alpha: f.end });
-  text('My travels', 36, 188, 19, { alpha: 0.7 * f.end });
+  text(f.summary.sub ?? 'My travels', 36, 188, 19, { alpha: 0.7 * f.end });
   at(bottom);
   ctx.globalAlpha = f.end;
   ctx.fillStyle = ACCENT;
@@ -489,21 +571,6 @@ function deliver(data, name, type) {
   $('download').href = url;
   $('download').download = name;
   $('download').click();
-}
-
-// The end card alone, as a 1080x1920 picture for Instagram Stories.
-async function storyImage(year) {
-  const script = await loadScript(year);
-  let last;
-  for (const f of script.frames()) last = f;
-  web = 0;
-  setScale(2);
-  say('Drawing your story image…');
-  await drawMap(last);
-  compose(last);
-  const png = await new Promise((ok) => canvas.toBlob(ok, 'image/png'));
-  deliver(await png.arrayBuffer(), `travel-${year}-story.png`, 'image/png');
-  say('Done.');
 }
 
 async function generate(year) {

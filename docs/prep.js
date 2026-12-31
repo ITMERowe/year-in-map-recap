@@ -44,7 +44,7 @@ export function normalize(timeline) {
         out.activity = { start: { latLng: a.start }, end: { latLng: a.end }, topCandidate: { type }, distanceMeters: Number(a.distanceMeters) || 1000 * haversine(ll(a.start), ll(a.end)) };
       }
       const v = s.visit?.topCandidate;
-      if (v) out.visit = { topCandidate: { placeId: v.placeID || v.placeId || v.placeLocation } };
+      if (v) out.visit = { topCandidate: { placeId: v.placeID || v.placeId || v.placeLocation, placeLocation: { latLng: v.placeLocation } } };
       if (s.timelinePath) out.timelinePath = s.timelinePath.map((p) => ({ point: p.point, time: local((Date.parse(s.startTime) || 0) + 60000 * (Number(p.durationMinutesOffsetFromStartTime) || 0), s.startTime) }));
       return out;
     }),
@@ -96,15 +96,54 @@ export function prep(timeline, year) {
   }
   for (const a of acts) if (days.has(a.date)) days.get(a.date).km += a.km;
 
+  const visits = segs.filter((s) => s.visit).map((s) => ({ id: s.visit.topCandidate?.placeId, c: ll(s.visit.topCandidate?.placeLocation?.latLng) }));
+  return totals([...days.values()].sort((x, y) => x.date.localeCompare(y.date)), acts, visits);
+}
+
+// The figures for a set of trips: the whole year, or one city of it.
+function totals(days, acts, visits) {
   const byMode = Object.create(null); // mode names come from the file
   for (const a of acts) byMode[a.mode] = (byMode[a.mode] || 0) + a.km;
 
   return {
-    days: [...days.values()].sort((x, y) => x.date.localeCompare(y.date)),
+    days, acts, visits,
     totalKm: acts.reduce((n, a) => n + a.km, 0),
     byMode,
     trips: acts.length,
     movingMs: acts.reduce((n, a) => n + (a.to - a.from || 0), 0),
-    places: new Set(segs.filter((s) => s.visit).map((s) => s.visit.topCandidate?.placeId)).size,
+    places: new Set(visits.map((v) => v.id)).size,
   };
+}
+
+const CITY = 25; // km around the busiest spot that count as one city
+const MIN_TRIPS = 3, MAX_CITIES = 6; // fewer trips is a stopover, not a city
+
+// The cities of a year, most trips first, each as { centre, data } with data in the shape prep() returns.
+// Only trips that stay inside the city count, so its lines and its figures always agree.
+export function cities({ days, acts, visits }) {
+  const wrap = ([x, y], near = 0) => [x - 360 * Math.round((x - near) / 360), y]; // undoes the date line shift of prep()
+  const trips = new Map(), centres = [];
+  for (const d of days) for (const p of d.points) (trips.get(p.trip) || trips.set(p.trip, []).get(p.trip)).push(p.c);
+  let stops = [...trips.values()].flatMap((line) => [wrap(line[0]), wrap(line.at(-1))]);
+  while (stops.length) {
+    // The ~5 km square where most trips start or end is the middle of the next city.
+    const squares = new Map();
+    for (const c of stops) { const k = c.map((v) => Math.round(v * 20)).join(); (squares.get(k) || squares.set(k, []).get(k)).push(c); }
+    const busiest = [...squares.values()].reduce((a, b) => (b.length > a.length ? b : a));
+    const centre = [0, 1].map((k) => busiest.reduce((n, c) => n + c[k], 0) / busiest.length);
+    const rest = stops.filter((c) => haversine(c, centre) >= CITY);
+    if (stops.length - rest.length >= 2 * MIN_TRIPS) centres.push(centre);
+    stops = rest;
+  }
+  // Cities can overlap, so everything goes to the nearest one.
+  const nearest = (c) => centres.reduce((a, b) => (haversine(c, b) < haversine(c, a) ? b : a), centres[0]);
+  const cityOf = new Map([...trips].map(([id, line]) => [id, nearest(line[0])]).filter(([id, centre]) => centre && trips.get(id).every((c) => haversine(c, centre) < CITY)));
+  return centres.map((centre) => {
+    const local = acts.filter((_, id) => cityOf.get(id) === centre);
+    const out = days.map((d) => ({
+      date: d.date, km: local.reduce((n, a) => n + (a.date === d.date ? a.km : 0), 0),
+      points: d.points.filter((p) => cityOf.get(p.trip) === centre).map((p) => ({ ...p, c: wrap(p.c, centre[0]) })),
+    })).filter((d) => d.points.length);
+    return { centre, data: totals(out, local, visits.filter((v) => v.c && nearest(v.c) === centre && haversine(v.c, centre) < CITY)) };
+  }).filter(({ data }) => data.trips >= MIN_TRIPS).sort((a, b) => b.data.trips - a.data.trips).slice(0, MAX_CITIES);
 }

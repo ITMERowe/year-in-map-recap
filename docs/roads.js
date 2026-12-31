@@ -1,6 +1,6 @@
 // Moves sparse vehicle points onto the roads and tracks of the map tiles, all inside the browser.
 // Anything without one clear route keeps its straight line: a wrong road is worse than a short cut.
-import { merc, unmerc } from './story.js?v=5';
+import { merc, unmerc } from './story.js?v=7';
 
 const MAIN = ['motorway', 'trunk', 'primary', 'secondary'], SMALL = ['tertiary', 'minor', 'service'];
 // Which map lines a way of travelling can use, and the longest gap (m) between two points worth guessing.

@@ -1,6 +1,6 @@
 # Your year on the map
 
-Turns a Google Maps Timeline export into a 45-second 1080x1920 map video for Instagram Reels, or a still end card for Stories. It runs fully in the browser; the file is never uploaded.
+Turns a Google Maps Timeline export into a 45-second 1080x1920 map video for Instagram Reels, or still images for Stories: the whole year and one per city (up to 6). It runs fully in the browser; the file is never uploaded.
 
 - `docs/`: the website (no build step).
 - Timeline exports (`*.json`), videos and images (`*.mp4`, `*.png`) are in `.gitignore`.
@@ -31,7 +31,8 @@ Map tiles: OpenFreeMap / OpenMapTiles. Map data: © OpenStreetMap contributors (
 ## Not verified
 
 - The video, live playback, demo animation and screen transitions were not watched in motion. Only still frames were checked.
-- The story image download was not tried on a real phone.
+- The story image sheet (swipe and download) was not tried on a real phone.
+- A city image shows only trips that stay within 25 km of the city's busiest spot, so journeys between cities are on the whole-year image only. City names come from the map tiles; a suburb can carry the name of the bigger city next to it.
 - Video download was not tried on a real phone. Safari and Firefox were not tried. The screen wake lock never ran.
 - iPhone export support was built from third-party parser code, never tried with a real iPhone file. The export steps in the guide come from third-party guides.
 - Only tested with one real Timeline file, with one year and no flights. Flight drawing is checked with made-up data only.

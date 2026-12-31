@@ -1,7 +1,7 @@
 import { clipLine } from './docs/clip.js';
 import assert from 'node:assert/strict';
 import { demos } from './docs/demo.js';
-import { prep, years, normalize } from './docs/prep.js';
+import { prep, years, normalize, cities } from './docs/prep.js';
 import { story, FPS, heatScale, join, modeInfo, merc, unmerc } from './docs/story.js';
 import { followRoads } from './docs/roads.js';
 
@@ -43,6 +43,8 @@ assert.ok(Math.abs(trip.byMode.IN_PASSENGER_VEHICLE - 11.1) < 0.1);
 // Every home screen demo city builds a full week (a typo in a stop name would break it).
 assert.equal(demos.length, 5);
 for (const { timeline } of demos) assert.equal(prep(timeline, '2026').days.length, 7);
+// The week in Rome has a trip to Palermo: two cities, the busiest first, and the flights between them in neither.
+assert.deepEqual(cities(prep(demos.find((d) => d.name === 'Rome').timeline, '2026')).map((c) => c.data.trips), [21, 4]);
 // Heat ranks roads: the rarest is 0, the busiest 1, and equal neighbours join into one line.
 const heat = heatScale([1, 1, 1, 2, 9]);
 assert.deepEqual([heat(1), heat(9)], [0, 1]);

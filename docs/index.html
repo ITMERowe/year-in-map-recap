@@ -90,6 +90,16 @@
   .years input:focus-visible + span { outline: 2px solid var(--text); outline-offset: 2px; }
   .years:disabled { opacity: .45; }
   .sheetbody { display: grid; gap: 10px; }
+  /* Story images: swipe sideways, one snaps to the middle and its neighbours peek in. */
+  .slides { --h: clamp(200px, 92dvh - 250px, 640px); --w: calc(var(--h) * 9 / 16); display: flex; gap: 12px; height: var(--h); margin-inline: -18px; padding-inline: calc(50% + 18px - var(--w) / 2); overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .slides::-webkit-scrollbar { display: none; }
+  .slides:focus-visible { outline-offset: -2px; }
+  .slides img { flex: none; width: var(--w); height: 100%; border-radius: 12px; background: var(--bg); scroll-snap-align: center; scroll-snap-stop: always; }
+  .dots { display: flex; justify-content: center; }
+  .dots:empty { display: none; }
+  .dots button { width: 32px; height: 32px; padding: 12px; border: 0; background: var(--line) content-box; border-radius: 50%; cursor: pointer; }
+  .dots button[aria-current="true"] { background-color: var(--accent); }
+  #imageStatus { font-weight: 600; text-align: center; }
 
   @media (min-width: 860px) {
     main { grid-template-columns: 380px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
@@ -100,6 +110,7 @@
   }
   /* Motion: only for moments that happen rarely, short, and off when the visitor asks for less. */
   @media (prefers-reduced-motion: no-preference) {
+    .slides { scroll-behavior: smooth; }
     :root { --out: cubic-bezier(.23, 1, .32, 1); }
     @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
     /* Home to video and back: the panel slides while the map cross-fades. */
@@ -204,8 +215,18 @@
   <div class="sheetbody">
     <fieldset class="years" id="year" disabled><legend>Year</legend><div></div></fieldset>
     <label class="btn m-lift" for="file">Choose another file</label>
-    <p class="tips">Making the video takes a few minutes. Keep this page open and on screen. The video shows where your trips start and end, including around home, so check it before you post.</p>
+    <p class="tips">Making the video takes a few minutes. Keep this page open and on screen. The video and images show where your trips start and end, including around home, so check them before you post.</p>
     <p class="tips">Your file never leaves your device. The map server only sees which map areas are loaded. Maps: © OpenStreetMap contributors, OpenMapTiles, OpenFreeMap.</p>
+  </div>
+</dialog>
+
+<dialog id="images" aria-labelledby="imagesTitle">
+  <div class="head"><h2 id="imagesTitle">Pick an image</h2><form method="dialog"><button class="close" aria-label="Close"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3l12 12M15 3 3 15" stroke="currentColor" stroke-width="3"/></svg></button></form></div>
+  <div class="sheetbody">
+    <div class="slides" id="slides" tabindex="0" role="group" aria-roledescription="carousel" aria-label="Story images"></div>
+    <p id="imageStatus" role="status" aria-live="polite"></p>
+    <div class="dots" id="dots"></div>
+    <button class="btn accent m-lift" id="saveImage" type="button" disabled>Download this image</button>
   </div>
 </dialog>
 
@@ -213,5 +234,5 @@
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js" integrity="sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/build/mp4-muxer.js" integrity="sha384-wr0AQH9RBAKio/g7bHM5245MBCU5B/b0Y9u42cTxRYQQJXKEijZvWEJKL9JG26hs" crossorigin="anonymous"></script>
 <script type="module" src="ui.js?v=4"></script>
-<script type="module" src="app.js?v=11"></script>
+<script type="module" src="app.js?v=13"></script>
 </html>

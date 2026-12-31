@@ -107,11 +107,37 @@ export function framing(days) {
   return { cities, journeys, frameOf: (p) => journeys.get(p.trip) || cityOf(p.c)?.frame || fit([p.c]) };
 }
 
-export function story(data, year) {
+// Strava-style end card: the whole route with six big numbers under it. It is a frame of its own, so a
+// still image does not need the whole video script.
+export function card(data, year) {
   if (!data.days.length) throw new Error(`No travel found in ${year}`);
   const month = (d) => fmtDate(d.date, { month: 'short' });
   const [first, last] = [month(data.days[0]), month(data.days.at(-1))];
   const period = `${first === last ? first : `${first} – ${last}`} ${year}`;
+  // The end card needs the route higher up, leaving room for the numbers below it.
+  const finale = fit(data.days.flatMap((d) => d.points.map((p) => p.c)), 420, 260);
+  finale.y += 90 / (512 * 2 ** finale.zoom);
+
+  const all = heatmap();
+  for (const d of data.days) all.add(d.points);
+  const heatOf = heatScale(all.all().map((s) => s.visits));
+
+  // The four ways of travelling with the most distance, for the legend and the end card.
+  const modes = Object.entries(data.byMode).sort((x, y) => y[1] - x[1]).slice(0, 4).map(([m, km]) => [m, num(km) + ' km']);
+  const minutes = Math.round(data.movingMs / 60000);
+  const summary = {
+    title: period,
+    stats: [
+      ['Distance', num(data.totalKm) + ' km'], ['Moving time', `${num(Math.floor(minutes / 60))}h ${minutes % 60}m`], ['Days out', num(data.days.length)],
+      ['Trips', num(data.trips)], ['Places', num(data.places)], ['Longest day', num(Math.max(...data.days.map((d) => d.km))) + ' km'],
+    ],
+  };
+  const past = join(all.all(), heatOf);
+  return { period, finale, heatOf, modes, summary, past, lines: [], head: null, end: 1, camera: { center: unmerc([finale.x, finale.y]), zoom: finale.zoom, pitch: 0 } };
+}
+
+export function story(data, year) {
+  const { period, finale, heatOf, modes, summary } = card(data, year);
 
   // Screen time per day grows with the square root of distance, so long trips do not eat the video.
   // Time goes to what is unusual: journeys between places and days away from your main city get
@@ -125,9 +151,6 @@ export function story(data, year) {
   const lengths = weights.map((w) => { carry += w * unit; const n = Math.max(1, Math.round(carry)); carry -= n; return n; });
 
   const overview = fit(data.days.flatMap((d) => d.points.map((p) => p.c)));
-  // The end card needs the route higher up, leaving room for the numbers below it.
-  const finale = fit(data.days.flatMap((d) => d.points.map((p) => p.c)), 420, 260);
-  finale.y += 90 / (512 * 2 ** finale.zoom);
   // Within a day, time follows distance (square root), so a long drive is not over in a blink.
   // A piece of road takes its share of the straight line it replaced (leg, see roads.js).
   const paths = data.days.map((d) => {
@@ -156,22 +179,6 @@ export function story(data, year) {
     return Object.fromEntries(['x', 'y', 'zoom'].map((k) => [k, near.reduce((n, c) => n + c[k], 0) / near.length]));
   });
   const cameras = blur(blur(targets));
-
-  const all = heatmap();
-  for (const d of data.days) all.add(d.points);
-  const heatOf = heatScale(all.all().map((s) => s.visits));
-
-  // Strava-style end card: the whole route with six big numbers under it.
-  // The four ways of travelling with the most distance, for the legend and the end card.
-  const modes = Object.entries(data.byMode).sort((x, y) => y[1] - x[1]).slice(0, 4).map(([m, km]) => [m, num(km) + ' km']);
-  const minutes = Math.round(data.movingMs / 60000);
-  const summary = {
-    title: period,
-    stats: [
-      ['Distance', num(data.totalKm) + ' km'], ['Moving time', `${num(Math.floor(minutes / 60))}h ${minutes % 60}m`], ['Days out', num(data.days.length)],
-      ['Trips', num(data.trips)], ['Places', num(data.places)], ['Longest day', num(Math.max(...data.days.map((d) => d.km))) + ' km'],
-    ],
-  };
 
   function* frames(draw = true) { // draw=false: only positions are wanted, so skip the heatmap
     // past = finished days (same array all day, so the map only reloads it once a day); lines = today.
