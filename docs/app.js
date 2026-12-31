@@ -154,7 +154,9 @@ $('file').addEventListener('change', async () => {
     say('');
     play();
   } catch (e) {
-    say(e instanceof SyntaxError ? 'That file is not valid JSON.' : e.message, true);
+    // Name the file, its size and the reason, so a half-copied or wrong file can be told apart.
+    const which = `${file.name} (${(file.size / 1e6).toFixed(1)} MB)`;
+    say(e instanceof SyntaxError ? `${which} is not a complete JSON file. ${e.message.slice(0, 90)}` : e.message, true);
     playDemo();
   }
 });
