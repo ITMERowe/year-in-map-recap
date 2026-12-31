@@ -140,7 +140,6 @@
       </label>
       <button class="btn m-lift m-rise" style="--m-delay: 180ms" type="button" data-open="guide">How do I get this file?</button>
       <p id="status" role="status" aria-live="polite"></p>
-      <p class="small m-rise" style="--m-delay: 210ms"><b>Android:</b> pick it through <b>☰</b>, your phone's name, <b>Download</b>. Not <b>Downloads</b>.</p>
       <p class="small m-rise" style="--m-delay: 240ms">Your file stays on your device. Nothing is uploaded.</p>
     </div>
     <div class="dock" id="studio" hidden>
@@ -186,6 +185,20 @@
   </div>
 </dialog>
 
+<dialog id="pickhelp" aria-labelledby="pickTitle">
+  <div class="head"><h2 id="pickTitle">Pick it the right way</h2><form method="dialog"><button class="close" aria-label="Close"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3l12 12M15 3 3 15" stroke="currentColor" stroke-width="3"/></svg></button></form></div>
+  <div class="sheetbody">
+    <ol>
+          <li><span>Tap <b>Files</b>.</span></li>
+          <li><span>Tap <b>☰</b> at the top left.</span></li>
+          <li><span>Tap your <b>phone's name</b>.</span></li>
+          <li><span>Open <b>Download</b> and pick your Timeline file.</span></li>
+    </ol>
+    <p class="tips">Do not use <b>Downloads</b>. Your file may show as 0 B there.</p>
+    <button class="btn accent m-lift" id="pickgo" type="button">Choose file</button>
+  </div>
+</dialog>
+
 <dialog id="options" aria-labelledby="optionsTitle">
   <div class="head"><h2 id="optionsTitle">Options</h2><form method="dialog"><button class="close" aria-label="Close"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3l12 12M15 3 3 15" stroke="currentColor" stroke-width="3"/></svg></button></form></div>
   <div class="sheetbody">
@@ -199,6 +212,6 @@
 <div id="map" aria-hidden="true"></div>
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js" integrity="sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/build/mp4-muxer.js" integrity="sha384-wr0AQH9RBAKio/g7bHM5245MBCU5B/b0Y9u42cTxRYQQJXKEijZvWEJKL9JG26hs" crossorigin="anonymous"></script>
-<script type="module" src="ui.js?v=2"></script>
+<script type="module" src="ui.js?v=3"></script>
 <script type="module" src="app.js?v=7"></script>
 </html>
