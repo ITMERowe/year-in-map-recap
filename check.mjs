@@ -137,6 +137,8 @@ assert.deepEqual([turned.path[0], turned.path.at(-1)], ends); // still starts an
 assert.ok(Math.abs(turned.points.reduce((n, p) => n + (p.leg?.[2] ?? 0), 0) - 1) < 1e-9); // same screen time as before
 assert.ok(has((await drive([['secondary', [[1000, 1000], [1800, 1000]]], ['secondary', [[1400, 900], [1400, 1400]]]], ends)).path, [1400, 1000]), 'roads that cross are joined');
 assert.ok((await drive([['secondary', [[1000, 1000], [1800, 1000]]], ['secondary', [[1400, 900], [1400, 1800]], 'bridge']], [ends[0], [1395, 1790]])).raw, 'no turn off a bridge');
+const broken = (await drive([['primary', [[1000, 1000], [1800, 1000]]], ['minor', [[1400, 1008], [1400, 1300]]]], [[1010, 1000], [1400, 1290]])).path;
+assert.ok(has(broken, [1400, 1000]), 'a small break at a junction is bridged');
 // Of two equal ways round a block it takes one. Without any believable road the points stay exactly as they were.
 const block = [['minor', [[1000, 1000], [1400, 1000], [1400, 1300]]], ['minor', [[1000, 1000], [1000, 1300], [1400, 1300]]]];
 const round = (await drive(block, [[1000, 1000], [1400, 1300]])).path;

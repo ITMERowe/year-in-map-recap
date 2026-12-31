@@ -3,7 +3,7 @@ import { years, prep, normalize, cities } from './prep.js?v=3';
 import { story, card, FPS, INTRO, MODES, modeInfo } from './story.js?v=8';
 import { demo } from './demo.js';
 import { clipLine } from './clip.js';
-import { followRoadsAside } from './roads.js?v=9';
+import { followRoadsAside } from './roads.js?v=10';
 
 const { Muxer, ArrayBufferTarget } = Mp4Muxer; // loaded by index.html with an integrity hash
 const W = 1080, H = 1920;

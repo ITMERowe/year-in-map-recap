@@ -19,12 +19,12 @@ const NETWORKS = [
 const FINE = 13, COARSE = 12, MAX_FINE = 130, MAX_COARSE = 60, MAX_MS = 25000;
 const EXTENT = 4096, WORLD = 2 ** FINE * EXTENT; // coordinates below are whole-world zoom 13 tile units (~1.2 m)
 const CELL = 64; // grid square for lookups, in units
-const LONG = 5000; // over a gap longer than this (m) small roads only count near its two points
-const ENDS = 4000; // that near (m)
+const LONG = 2500; // over a gap longer than this (m) small roads only count near its two points
+const around = (d) => Math.min(4000, Math.max(1000, 0.2 * d)); // that near (m)
 const MAX_GAP = 60000; // two points further apart than this (m) keep their straight line
 const SNAP = 60; // how far (m) to look for roads around a point; up to `snap` of the network if nothing is near
-const JOIN = 10; // lines this close (units) touch each other: simplified tiles leave small breaks at junctions
-const NOISE = 20; // a road 45 m from a point costs as much as going there and back; nearer is likely GPS noise
+const JOIN = 2, JOIN_END = 10; // how close (units) a corner of a line touches another line, and its end: tiles leave small breaks at junctions
+const NOISE = 30; // a road 70 m from a point costs as much as going there and back; nearer is likely GPS noise
 const PULL = 0.6; // cost per metre assumed for the rest of the way: higher is faster, lower finds slightly better routes
 const DETOUR = 200; // how much further (units) to search for a better spot once one is reached
 
@@ -34,8 +34,8 @@ const reach = (d) => 1.3 * d + 200; // roads are loaded for routes up to this lo
 // Small whole numbers are much faster to look up. Squares 2,500 km apart share a key, which does no harm.
 const squareKey = (x, y) => ((x & 32767) << 15) | (y & 32767);
 const cellKey = (x, y) => squareKey(Math.floor(x / CELL), Math.floor(y / CELL));
-// How much cheaper a road gets with the number of trips on it: 1, 0.8, 0.72 ... 0.4.
-const REUSE = Float64Array.from({ length: 64 }, (_, n) => 1 / (1 + 0.25 * Math.log2(1 + n)));
+// How much cheaper a road gets with the number of trips on it: 1, 0.67, 0.56 ... 0.25.
+const REUSE = Float64Array.from({ length: 64 }, (_, n) => 1 / (1 + 0.5 * Math.log2(1 + n)));
 const reuse = (n) => REUSE[Math.min(n, 63)];
 
 // Reads the lines of the "transportation" layer from a vector tile (protobuf).
@@ -108,32 +108,47 @@ export function network(lines, wanted, isFine = () => false) {
   const nodes = [], ids = new Map(), segments = [], grid = new Map();
   const addNode = (c) => nodes.push(c) - 1;
   const nodeAt = (c) => { const k = c[0] * 2 ** 26 + c[1]; if (!ids.has(k)) ids.set(k, addNode(c)); return ids.get(k); };
-  for (const { points, level, cost, small, coarse } of lines) {
+  for (const line of lines) {
+    const { points, level, cost, small, coarse } = line;
+    let last = -1; // the node where the piece before ended
     for (let i = 1; i < points.length; i++) {
-      const [a, b] = [points[i - 1], points[i]];
-      if (a[0] === b[0] && a[1] === b[1]) continue;
-      const x0 = Math.min(a[0], b[0]) - JOIN, x1 = Math.max(a[0], b[0]) + JOIN, y0 = Math.min(a[1], b[1]) - JOIN, y1 = Math.max(a[1], b[1]) + JOIN;
-      const short = x1 - x0 < CELL && y1 - y0 < CELL;
-      let segment;
+      const [a, b] = [points[i - 1], points[i]], dx = b[0] - a[0], dy = b[1] - a[1], length = Math.sqrt(dx * dx + dy * dy);
+      if (!length) continue;
+      const x0 = Math.min(a[0], b[0]) - JOIN_END, x1 = Math.max(a[0], b[0]) + JOIN_END, y0 = Math.min(a[1], b[1]) - JOIN_END, y1 = Math.max(a[1], b[1]) + JOIN_END;
+      let segment = null;
       for (let x = Math.floor(x0 / CELL); x <= x1 / CELL; x++) {
         for (let y = Math.floor(y0 / CELL); y <= y1 / CELL; y++) {
           const key = squareKey(x, y);
-          if ((small && !wanted.has(key)) || (coarse && isFine(x, y)) || (!short && project([(x + 0.5) * CELL, (y + 0.5) * CELL], a, b)[0] > CELL)) continue;
-          // stops: every junction along the segment, as [how far along, node]
-          segment ??= { a, b, x0, x1, y0, y1, level, cost, ends: [i === 1, i === points.length - 1], stops: [[0, nodeAt(a)], [1, nodeAt(b)]] };
-          (grid.get(key) || grid.set(key, []).get(key)).push(segment);
+          if ((small && !wanted.has(key)) || (coarse && isFine(x, y)) || Math.abs(((x + 0.5) * CELL - a[0]) * dy - ((y + 0.5) * CELL - a[1]) * dx) > CELL * length) continue;
+          if (!segment) {
+            // m, n: the nodes at its ends. stops: junctions between them, as [how far along, node]; most have none.
+            segment = { line, a, b, m: last < 0 ? nodeAt(a) : last, n: nodeAt(b), x0, x1, y0, y1, level, cost, ends: (i === 1 ? 1 : 0) + (i === points.length - 1 ? 2 : 0), stops: null, first: 0 };
+            segments.push(segment);
+          }
+          const here = grid.get(key);
+          if (here) here.push(segment);
+          else grid.set(key, [segment]);
         }
       }
-      if (segment) segments.push(segment);
+      last = segment ? segment.n : -1;
     }
   }
+  const breaks = new Map(), degree = new Uint8Array(nodes.length); // how many pieces meet at a node
+  for (const { m, n } of segments) { degree[m] = Math.min(9, degree[m] + 1); degree[n] = Math.min(9, degree[n] + 1); }
+  const stop = (s, t, node) => {
+    if (node === s.m || node === s.n) return;
+    (s.stops ??= [[0, s.m], [1, s.n]]).push([t, node]);
+    if (node < degree.length) degree[node] = 9;
+  };
   // A vertex on another line joins it. The end of a line does so on any level (bridge ramps, tile edges).
   const touch = (s, o, key) => {
     for (let end = 0; end < 2; end++) {
-      const c = end ? s.b : s.a;
-      if (c[0] < o.x0 || c[0] > o.x1 || c[1] < o.y0 || c[1] > o.y1 || (o.level !== s.level && !s.ends[end]) || cellKey(c[0], c[1]) !== key) continue;
-      const [d, t] = project(c, o.a, o.b);
-      if (d <= JOIN) o.stops.push([t, s.stops[end][1]]);
+      const c = end ? s.b : s.a, node = end ? s.n : s.m;
+      if (node === o.m || node === o.n) continue;
+      if (c[0] < o.x0 || c[0] > o.x1 || c[1] < o.y0 || c[1] > o.y1 || (o.level !== s.level && !(s.ends & (end + 1))) || cellKey(c[0], c[1]) !== key) continue;
+      const [d, t, spot] = project(c, o.a, o.b);
+      if (d <= JOIN) stop(o, t, node);
+      else if (s.ends & (end + 1) && d < (breaks.get(node)?.d ?? JOIN_END)) breaks.set(node, { d, t, spot, o, cost: d * s.cost });
     }
   };
   for (const [key, here] of grid) {
@@ -142,8 +157,10 @@ export function network(lines, wanted, isFine = () => false) {
       for (let j = i + 1; j < here.length; j++) {
         const o = here[j];
         if (s.x0 > o.x1 || o.x0 > s.x1 || s.y0 > o.y1 || o.y0 > s.y1) continue;
-        touch(s, o, key);
-        touch(o, s, key);
+        if (s.line !== o.line) {
+          touch(s, o, key);
+          touch(o, s, key);
+        }
         if (o.level !== s.level) continue;
         const rx = s.b[0] - s.a[0], ry = s.b[1] - s.a[1], qx = o.b[0] - o.a[0], qy = o.b[1] - o.a[1];
         const x = o.a[0] - s.a[0], y = o.a[1] - s.a[1], cross = rx * qy - ry * qx;
@@ -152,16 +169,24 @@ export function network(lines, wanted, isFine = () => false) {
         const c = [s.a[0] + t * rx, s.a[1] + t * ry];
         if (cellKey(c[0], c[1]) !== key) continue;
         const node = addNode(c);
-        s.stops.push([t, node]);
-        o.stops.push([u, node]);
+        stop(s, t, node);
+        stop(o, u, node);
       }
     }
+  }
+  // A loose end, or where two pieces of a line meet, close to another line is a small break: bridge it, and leave that line as straight as it was.
+  const bridges = [];
+  for (const [node, { t, spot, o, cost }] of breaks) {
+    if (degree[node] > 2) continue;
+    const at = t === 0 ? o.m : t === 1 ? o.n : addNode(spot);
+    stop(o, t, at);
+    bridges.push([node, at, cost]);
   }
   // Links lie between neighbouring stops. A segment's links are numbered from `first`.
   const links = nodes.map(() => []), costs = [];
   for (const s of segments) {
-    const { stops } = s;
-    stops.sort((p, q) => p[0] - q[0]);
+    const stops = (s.stops ??= [[0, s.m], [1, s.n]]);
+    if (stops.length > 2) stops.sort((p, q) => p[0] - q[0]);
     s.first = costs.length;
     for (let i = 1; i < stops.length; i++) {
       const [m, n] = [stops[i - 1][1], stops[i][1]], id = costs.push(dist(nodes[m], nodes[n]) * s.cost) - 1;
@@ -169,6 +194,11 @@ export function network(lines, wanted, isFine = () => false) {
       links[m].push(n, id);
       links[n].push(m, id);
     }
+  }
+  for (const [m, n, cost] of bridges) {
+    const id = costs.push(cost) - 1;
+    links[m].push(n, id);
+    links[n].push(m, id);
   }
   // How many nodes hang together with each node. Some roads are cut off from the rest, such as a gated site.
   const size = nodes.length, group = new Uint32Array(size);
@@ -342,11 +372,11 @@ export async function followRoads(days, loadTile) {
     trip.points.slice(1).forEach((p, i) => {
       const [a, b] = [toWorld(trip.points[i].c), toWorld(p.c)], unit = metres(p.c), d = dist(a, b) * unit;
       if (!(d <= MAX_GAP)) return;
-      const near = d <= LONG ? [[a, b, reach(d) / unit]] : [[a, a, (2 * ENDS) / unit], [b, b, (2 * ENDS) / unit]];
+      const near = d <= LONG ? [[a, b, reach(d) / unit]] : [[a, a, (2 * around(d)) / unit], [b, b, (2 * around(d)) / unit]];
       const all = [...squares(a, b, EXTENT, reach(d) / unit)].map(String), ends = [a, b].map((c) => c.map((v) => Math.floor(v / EXTENT)).join());
       trip.tiles[i] = all;
       for (const key of all) add(d <= LONG || ends.includes(key) ? fine : coarse, key);
-      for (const area of near) for (const [x, y] of squares(area[0], area[1], CELL, area[2])) wanted.add(squareKey(x, y));
+      if (!trip.kind) for (const area of near) for (const [x, y] of squares(area[0], area[1], CELL, area[2])) wanted.add(squareKey(x, y));
     });
   }
 
