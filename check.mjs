@@ -1,3 +1,4 @@
+import { clipLine } from './docs/clip.js';
 import assert from 'node:assert/strict';
 import { demos } from './docs/demo.js';
 import { prep, years, normalize } from './docs/prep.js';
@@ -88,3 +89,10 @@ assert.equal([...story(survived, '2026').frames()].length, 45 * FPS);
 assert.equal(modeInfo('constructor')[1], 'Other');
 assert.deepEqual(normalize([{ startTime: at('09'), endTime: at('10'), activity: { start: 'x', end: 'y' } }]).semanticSegments[0].activity, undefined);
 console.log('ok');
+
+// A long leg is cut at the view box; one that misses the box is dropped.
+{
+  const assert = (await import('node:assert')).strict;
+  assert.deepEqual(clipLine([[-10, 0], [0, 0], [10, 0]], [-1, -1, 1, 1]), [[[-1, 0], [0, 0], [1, 0]]]);
+  assert.deepEqual(clipLine([[5, 5], [6, 6]], [-1, -1, 1, 1]), []);
+}

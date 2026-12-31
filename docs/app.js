@@ -2,6 +2,7 @@
 import { years, prep, normalize } from './prep.js';
 import { story, FPS, INTRO, MODES, modeInfo } from './story.js';
 import { demo } from './demo.js';
+import { clipLine } from './clip.js';
 
 const { Muxer, ArrayBufferTarget } = Mp4Muxer; // loaded by index.html with an integrity hash
 const W = 1080, H = 1920;
@@ -288,9 +289,14 @@ function drawToday(lines, head, mode) {
   const scale = canvas.width / map.getContainer().clientWidth;
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.lineCap = ctx.lineJoin = 'round';
+  // Only what is near the view; see clip.js.
+  const { lng, lat } = map.getCenter();
+  const reach = (1.5 * Math.max(canvas.width, canvas.height) / scale) * (360 / (512 * 2 ** map.getZoom()));
+  const tall = reach * Math.cos((lat * Math.PI) / 180);
+  const box = [lng - reach, lat - tall, lng + reach, lat + tall];
   for (const [lineMode, coords] of lines) {
     ctx.beginPath();
-    coords.forEach((c, i) => {
+    for (const run of clipLine(coords, box)) run.forEach((c, i) => {
       const { x, y } = map.project(c);
       ctx[i ? 'lineTo' : 'moveTo'](x, y);
     });
