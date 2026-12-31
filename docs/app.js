@@ -19,7 +19,7 @@ function say(text, isError) {
   const inStudio = !$('studio').hidden;
   for (const [id, on] of [['status', !inStudio], ['studioStatus', inStudio]]) {
     $(id).textContent = on ? text : '';
-    $(id).className = isError ? 'error' : '';
+    $(id).className = isError ? 'error' : text.endsWith('…') ? 'busy' : ''; // busy gets a spinner
     $(id).role = isError ? 'alert' : 'status';
   }
   document.body.dataset.state = isError ? 'error' : text === 'Done.' ? 'done' : '';
@@ -267,7 +267,7 @@ $('play').addEventListener('click', play);
 
 let encoding = false, cancelled = false;
 $('go').addEventListener('click', async () => {
-  if (encoding) return void (cancelled = true);
+  if (encoding) { say('Cancelling…'); return void (cancelled = true); }
   [encoding, cancelled] = [true, false];
   playing++;
   busy(true);
