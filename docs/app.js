@@ -51,6 +51,17 @@ function setScale(k, width = 540, height = 960) {
   canvas.height = height * k;
 }
 
+// The page's playback fills the stage, whatever its size now (address bar, rotation, a taller status line).
+const stageSize = () => `${canvas.parentElement.clientWidth}x${canvas.parentElement.clientHeight}`;
+let fitted = '';
+function fitStage() {
+  const { clientWidth: width, clientHeight: height } = canvas.parentElement;
+  fitted = stageSize();
+  web = Math.min(width / 500, height / 800, 1.15);
+  setScale(Math.min(devicePixelRatio, 1.5), width, height);
+  return Math.log2(Math.min(width / 540, height / 760));
+}
+
 async function loadData(year) {
   const data = prep(timeline, year);
   const roads = (timeline.roads ??= {}); // matched once per year; forgotten together with the file
@@ -78,10 +89,7 @@ async function play() {
     await hidden.finished;
     if (run !== playing) return;
     // The page gets its own full-screen layout; only the downloaded video is 9:16.
-    const { clientWidth: width, clientHeight: height } = canvas.parentElement;
-    web = Math.min(width / 500, height / 800, 1.15);
-    setScale(Math.min(devicePixelRatio, 1.5), width, height);
-    const zoom = Math.log2(Math.min(width / 540, height / 760));
+    const zoom = fitStage();
     const first = script.frames().next().value;
     await drawMap({ ...first, camera: { ...first.camera, zoom: first.camera.zoom + zoom } });
     if (run !== playing) return;
@@ -457,10 +465,18 @@ async function animate(script, run, { speed = 1, from = 0, demo = false, zoom = 
     const tip = lines.at(-1);
     if (glide) lines = [...lines.slice(0, -1), [tip[0], [...tip[1].slice(0, -b.trail.length), ...passed]]];
     shownLines = lines.slice();
+    if (!demo && stageSize() !== fitted) { // the stage changed size: fit again, so no bars show
+      camera.zoom -= zoom;
+      camera.zoom += (zoom = fitStage());
+    }
     applyToMap({ past: b.past, end: b.end, camera });
     map.redraw();
     compose({ ...b, head, lines: ghostFor-- > 0 ? [...ghost, ...lines] : lines }, demo);
-    if (index >= script.total - 1 && t >= 1) return;
+    if (index >= script.total - 1 && t >= 1) {
+      if (demo) return;
+      // Hold the last picture, and draw it again only if the stage changes size.
+      while (run === playing && stageSize() === fitted) await new Promise(requestAnimationFrame);
+    }
   }
 }
 
