@@ -2,6 +2,7 @@
 export const FPS = 30;
 export const INTRO = 2;
 const BODY = 38, OUTRO = 5;
+const FADE = 45; // frames a finished day's glow takes to fade away
 
 // One colour per way of travelling: [line colour, name, colour where it is travelled most].
 export const MODES = {
@@ -194,6 +195,9 @@ export function story(data, year) {
       if (prev && prev.trip === p.trip) lines.at(-1)[1].push(p.c);
       else lines.push([p.mode, [p.c]]);
     };
+    // Finished days stay on top for a moment and fade, so their glow does not vanish at once.
+    let fading = [];
+    const fade = () => (fading = fading.map(([l, left]) => [l, left - 1]).filter(([, left]) => left > 0)).map(([l, left]) => [l, left / FADE]);
     const base = { modes, head: null, mode: null, end: 0, period, sub: 'My travels', date: period };
     for (let i = 0; i < INTRO * FPS; i++) yield { ...base, past, lines, camera: camera(), km: '0' };
 
@@ -209,18 +213,19 @@ export function story(data, year) {
         // trail: where the dot went since the last frame, corners included. trip: which trip it is on.
         const trail = day.points.slice(from, next).map((p) => p.c);
         if (today !== lines) trail.push(head);
-        yield { ...base, past, lines: today, head, trail, trip: a.trip, mode: a.mode, camera: camera(), sub: `Day ${d + 1} of ${data.days.length}`, date: fmtDate(day.date), km: num(kmBefore + day.km * Math.min(1, i / (n * 0.85))) };
+        yield { ...base, fading: fade(), past, lines: today, head, trail, trip: a.trip, mode: a.mode, camera: camera(), sub: `Day ${d + 1} of ${data.days.length}`, date: fmtDate(day.date), km: num(kmBefore + day.km * Math.min(1, i / (n * 0.85))) };
       }
       kmBefore += day.km;
       if (draw) {
         travelled.add(day.points);
         past = join(travelled.all(), heatOf);
       }
+      fading.push([lines, FADE]);
       lines = [];
     }
     for (let i = 1; i <= OUTRO * FPS; i++) {
       const flatten = Math.min(1, i / (1.5 * FPS)); // tilt back to a flat map for the card
-      yield { ...base, past, lines, camera: { ...camera(), pitch: 35 * (1 - flatten) }, finale: true, km: num(data.totalKm), end: Math.max(0, Math.min(1, (i - 1.5 * FPS) / FPS)), summary };
+      yield { ...base, fading: fade(), past, lines, camera: { ...camera(), pitch: 35 * (1 - flatten) }, finale: true, km: num(data.totalKm), end: Math.max(0, Math.min(1, (i - 1.5 * FPS) / FPS)), summary };
     }
   }
 

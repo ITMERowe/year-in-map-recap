@@ -158,6 +158,9 @@ assert.ok((await drive(bend, ends, undefined, async () => { throw new Error('off
 assert.ok((await drive(bend, ends, undefined, async () => new Uint8Array([26, 200, 1, 255, 255, 7]))).raw, 'damaged tile');
 // The video keeps its length and frames also with the added corners.
 assert.equal([...story({ ...out, days: [{ date: '2026-10-02', km: 1, points: turned.points }] }, '2026').frames()].length, 45 * FPS);
+// A finished day's glow fades step by step instead of vanishing.
+const glow = [...story({ ...out, days: [1, 2].map((d) => ({ date: `2026-10-0${d}`, km: 1, points: [[0, 0], [0.01, 0]].map((c) => ({ c, mode: 'IN_BUS', trip: d })) })) }, '2026').frames()].map((f) => f.fading?.[0]?.[1]).filter(Boolean);
+assert.ok(glow.length > 30 && glow[0] > 0.9 && glow[1] < glow[0], 'glow fades');
 console.log('ok');
 
 // A long leg is cut at the view box; one that misses the box is dropped.

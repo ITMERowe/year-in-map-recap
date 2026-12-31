@@ -1,6 +1,6 @@
 // Draws each frame (map + text) on a canvas and encodes an MP4, all inside the browser.
 import { years, prep, normalize, cities } from './prep.js?v=3';
-import { story, card, FPS, INTRO, MODES, modeInfo } from './story.js?v=8';
+import { story, card, FPS, INTRO, MODES, modeInfo } from './story.js?v=9';
 import { demo } from './demo.js';
 import { clipLine } from './clip.js';
 import { followRoadsAside } from './roads.js?v=10';
@@ -386,7 +386,7 @@ async function drawMap(f) {
 }
 
 // Today's lines and the moving dot, drawn straight on the canvas so they never wait for the map.
-function drawToday(lines, head, mode) {
+function drawToday(lines, head, mode, fading = []) {
   const scale = canvas.width / map.getContainer().clientWidth;
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.lineCap = ctx.lineJoin = 'round';
@@ -395,7 +395,9 @@ function drawToday(lines, head, mode) {
   const reach = (1.5 * Math.max(canvas.width, canvas.height) / scale) * (360 / (512 * 2 ** map.getZoom()));
   const tall = reach * Math.cos((lat * Math.PI) / 180);
   const box = [lng - reach, lat - tall, lng + reach, lat + tall];
-  for (const [lineMode, coords] of lines) {
+  // Finished days first, each as faint as its age; today's lines on top.
+  const all = [...fading.flatMap(([old, left]) => old.map((line) => [...line.slice(0, 2), left])), ...lines.map((line) => [...line.slice(0, 2), 1])];
+  for (const [lineMode, coords, left] of all) {
     ctx.beginPath();
     for (const run of clipLine(coords, box)) run.forEach((c, i) => {
       const { x, y } = map.project(c);
@@ -404,7 +406,7 @@ function drawToday(lines, head, mode) {
     ctx.strokeStyle = modeInfo(lineMode)[0];
     for (const [width, alpha] of [[12, 0.12], [7, 0.2], [3, 1]]) {
       ctx.lineWidth = width;
-      ctx.globalAlpha = alpha;
+      ctx.globalAlpha = alpha * left;
       ctx.stroke();
     }
   }
@@ -438,7 +440,7 @@ function along(path, t) {
 // Plays a script in real time at the screen's refresh rate, blending between the 30 fps video frames.
 async function animate(script, run, { speed = 1, from = 0, demo = false, zoom = 0 } = {}) {
   const frames = script.frames();
-  let index = -1, a, b, start, ghost = [], ghostFor = 0, shownLines = [];
+  let index = -1, a, b, start;
   const next = () => { a = b; b = frames.next().value; index++; };
   while (index <= from) next();
   while (run === playing) {
@@ -458,20 +460,17 @@ async function animate(script, run, { speed = 1, from = 0, demo = false, zoom = 
       zoom: mix(a.camera.zoom, b.camera.zoom, t), pitch: mix(a.camera.pitch, b.camera.pitch, t),
     };
     camera.zoom += zoom;
-    // Yesterday's lines stay on the canvas for a moment while the map takes them over.
-    if (b.past !== sentPast) [ghost, ghostFor] = [shownLines, 12];
     // The last line ends at the dot, so it grows with it.
     let lines = b.lines;
     const tip = lines.at(-1);
     if (glide) lines = [...lines.slice(0, -1), [tip[0], [...tip[1].slice(0, -b.trail.length), ...passed]]];
-    shownLines = lines.slice();
     if (!demo && stageSize() !== fitted) { // the stage changed size: fit again, so no bars show
       camera.zoom -= zoom;
       camera.zoom += (zoom = fitStage());
     }
     applyToMap({ past: b.past, end: b.end, camera });
     map.redraw();
-    compose({ ...b, head, lines: ghostFor-- > 0 ? [...ghost, ...lines] : lines }, demo);
+    compose({ ...b, head, lines }, demo);
     if (index >= script.total - 1 && t >= 1) {
       if (demo) return;
       // Hold the last picture, and draw it again only if the stage changes size.
@@ -516,7 +515,7 @@ function compose(f, mapOnly = false) {
   canvas.style.opacity = '';
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(map.getCanvas(), 0, 0, canvas.width, canvas.height);
-  drawToday(f.lines, f.head, f.mode);
+  drawToday(f.lines, f.head, f.mode, f.fading);
   if (mapOnly) return;
   // The video is a 540x960 grid. The page uses its own size, with the header pulled up to the
   // top edge and the footer pushed down to the bottom edge.
