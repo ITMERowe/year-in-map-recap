@@ -58,6 +58,20 @@ assert.ok(lngs.every((x, i) => !i || (x > lngs[i - 1] && x - lngs[i - 1] < 5)));
 assert.ok(Math.max(...flight.days[0].points.map((p) => p.c[1])) > 45); // great circle bulges north
 assert.equal([...story(flight, '2026').frames()].length, 45 * FPS);
 
+// GPS errors go, real detours stay, and a ride is not cut in two by a moment in another vehicle.
+{
+  const minute = (n) => new Date(Date.parse(at('09')) + n * 60000).toISOString();
+  const ride = (type, from, to, a, b) => ({ startTime: minute(from), endTime: minute(to), activity: { topCandidate: { type }, distanceMeters: 1000, start: { latLng: `0, ${a}` }, end: { latLng: `0, ${b}` } } });
+  const path = (...points) => ({ startTime: minute(0), endTime: minute(99), timelinePath: points.map(([n, lat, lng]) => ({ point: `${lat}, ${lng}`, time: minute(n) })) });
+  const lats = (...segments) => prep({ semanticSegments: segments }, '2026').days[0].points.map((p) => p.c[1]);
+  assert.deepEqual(lats(ride('IN_PASSENGER_VEHICLE', 0, 20, 1, 1.1), path([5, 0.001, 1.02], [6, 0.2, 1.03], [7, 0.002, 1.04])), [0, 0.001, 0.002, 0], 'a jump of 22 km and back');
+  assert.deepEqual(lats(ride('IN_PASSENGER_VEHICLE', 0, 20, 1, 1.1), path([10, 0.03, 1.05])), [0, 0.03, 0], 'a detour a car can drive');
+  const cut = prep({ semanticSegments: [ride('IN_TRAIN', 0, 20, 1, 1.2), ride('IN_PASSENGER_VEHICLE', 21, 25, 1.2, 1.25), ride('IN_TRAIN', 26, 50, 1.25, 1.5)] }, '2026');
+  assert.deepEqual([Object.keys(cut.byMode), cut.trips], [['IN_TRAIN'], 3]);
+  const change = prep({ semanticSegments: [ride('IN_TRAIN', 0, 20, 1, 1.2), ride('IN_TAXI', 30, 45, 1.2, 1.25), ride('IN_TRAIN', 60, 80, 1.25, 1.5)] }, '2026');
+  assert.ok(change.byMode.IN_TAXI, 'a real taxi between two trains');
+}
+
 // The demo people are believable: nobody walks for miles, and only two of them fly.
 for (const { name, timeline } of demos) {
   const trips = timeline.semanticSegments.map((s) => s.activity);
@@ -104,10 +118,11 @@ const tile = (lines) => new Uint8Array(field(3, [
     return field(2, [...field(2, [0, ...varint(2 * i), 1, ...varint(2 * i + 1)]), 3 * 8, 2, ...field(4, moves)]);
   }),
 ]));
-const [X, Y] = [2100, 1400]; // a tile at about 49° N; positions below are inside it, 1 unit = 1.6 m
-const place = ([x, y]) => unmerc([(X + x / 4096) / 4096, (Y + y / 4096) / 4096]);
-const inTile = (c) => merc(c).map((v, k) => Math.round((v * 4096 - [X, Y][k]) * 4096));
-const drive = async (lines, points, mode = 'IN_PASSENGER_VEHICLE', load = async () => tile(lines)) => {
+const [X, Y] = [4200, 2800]; // a zoom 13 tile at about 49 degrees north; positions below are inside it, 1 unit = 0.8 m
+const place = ([x, y]) => unmerc([(X + x / 4096) / 8192, (Y + y / 4096) / 8192]);
+const inTile = (c) => merc(c).map((v, k) => Math.round((v * 8192 - [X, Y][k]) * 4096));
+const serve = (lines) => async (z, x, y) => (z === 13 && x === X && y === Y ? tile(lines) : new Uint8Array(0));
+const drive = async (lines, points, mode = 'IN_PASSENGER_VEHICLE', load = serve(lines)) => {
   const days = [{ date: '2026-10-02', km: 1, points: points.map((p) => ({ c: place(p), mode, trip: 0 })) }];
   const [day] = await followRoads(days, load);
   return { raw: day.points.every((p, i) => p === days[0].points[i]), path: day.points.map((p) => inTile(p.c)), points: day.points };
@@ -120,11 +135,21 @@ assert.ok(has(turned.path, [1400, 1000]), 'the car turns at the corner');
 assert.deepEqual([turned.path[0], turned.path.at(-1)], ends); // still starts and stops where it did
 assert.ok(Math.abs(turned.points.reduce((n, p) => n + (p.leg?.[2] ?? 0), 0) - 1) < 1e-9); // same screen time as before
 assert.ok(has((await drive([['secondary', [[1000, 1000], [1800, 1000]]], ['secondary', [[1400, 900], [1400, 1400]]]], ends)).path, [1400, 1000]), 'roads that cross are joined');
-assert.ok((await drive([['secondary', [[1000, 1000], [1800, 1000]]], ['secondary', [[1400, 900], [1400, 1400]], 'bridge']], ends)).raw, 'no turn off a bridge');
-// Without one clear route the points stay exactly as they were.
-assert.ok((await drive([['minor', [[1000, 1000], [1400, 1000], [1400, 1300]]], ['minor', [[1000, 1000], [1000, 1300], [1400, 1300]]]], [[1000, 1000], [1400, 1300]])).raw, 'two equal ways round a block');
-assert.ok((await drive([['minor', [[1000, 1000], [1000, 2500], [1400, 2500], [1400, 1000]]]], [[1000, 1000], [1400, 1000]])).raw, 'long detour');
-assert.ok((await drive(bend, [[1010, 1100], [1300, 1290]])).raw, 'too far from any road');
+assert.ok((await drive([['secondary', [[1000, 1000], [1800, 1000]]], ['secondary', [[1400, 900], [1400, 1800]], 'bridge']], [ends[0], [1395, 1790]])).raw, 'no turn off a bridge');
+// Of two equal ways round a block it takes one. Without any believable road the points stay exactly as they were.
+const block = [['minor', [[1000, 1000], [1400, 1000], [1400, 1300]]], ['minor', [[1000, 1000], [1000, 1300], [1400, 1300]]]];
+const round = (await drive(block, [[1000, 1000], [1400, 1300]])).path;
+assert.notEqual(has(round, [1400, 1000]), has(round, [1000, 1300]), 'one way round the block');
+assert.ok((await drive([['minor', [[1000, 1000], [1000, 3500], [1400, 3500], [1400, 1000]]]], [[1000, 1000], [1400, 1000]])).raw, 'absurd detour');
+assert.ok((await drive(bend, [[1010, 1500], [1000, 1700]])).raw, 'too far from any road');
+// Daily trips with slightly different points become one line; a way that is really different stays.
+{
+  const visits = [[[1000, 1000], [1395, 1010], [1400, 1300]], [[1004, 1003], [1400, 1295]], [[1000, 996], [1190, 1012], [1398, 1300]], [[1000, 1000], [1010, 1290], [1400, 1300]]];
+  const week = visits.map((points, d) => ({ date: `2026-10-0${d + 1}`, km: 1, points: points.map((c) => ({ c: place(c), mode: 'MOTORCYCLING', trip: d })) }));
+  const paths = (await followRoads(week, serve(block))).map((day) => day.points.map((p) => inTile(p.c)));
+  assert.deepEqual(paths.map((path) => has(path, [1400, 1000])), [true, true, true, false], 'the same way every day');
+  assert.ok(has(paths[3], [1000, 1300]), 'another way stays another way');
+}
 assert.ok((await drive(bend, ends, 'WALKING')).raw && (await drive(bend, ends, 'IN_TRAIN')).raw, 'only the right network');
 assert.ok((await drive(bend, ends, undefined, async () => { throw new Error('offline'); })).raw, 'no tiles');
 assert.ok((await drive(bend, ends, undefined, async () => new Uint8Array([26, 200, 1, 255, 255, 7]))).raw, 'damaged tile');

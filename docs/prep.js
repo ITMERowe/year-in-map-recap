@@ -59,6 +59,27 @@ export function years(timeline) {
   return [...new Set(found.filter((y) => /^\d{4}$/.test(y)))].sort().reverse();
 }
 
+// Fastest believable speed (km/h) by way of travelling.
+const TOP = { WALKING: 20, RUNNING: 30, CYCLING: 80, IN_SUBWAY: 150, IN_TRAIN: 450, FLYING: 1500 };
+const RIDES = ['IN_PASSENGER_VEHICLE', 'MOTORCYCLING', 'IN_BUS', 'IN_TAXI', 'IN_TRAIN', 'IN_SUBWAY', 'IN_TRAM'];
+const MINUTE = 60000;
+
+// Drops GPS errors from one trip: a point more than 300 m out of the way that could only be reached at an
+// impossible speed, or by racing there and straight back. The first and last point always stay.
+function clean(points, top) {
+  const list = [...points], hours = (a, b) => (b.t - a.t) / (60 * MINUTE);
+  for (;;) {
+    let worst = 0.3, at = 0;
+    for (let i = 1; i < list.length - 1; i++) {
+      const [a, p, b] = list.slice(i - 1, i + 2), there = haversine(a.c, p.c), back = haversine(p.c, b.c), direct = haversine(a.c, b.c);
+      const odd = there > top * hours(a, p) || back > top * hours(p, b) || (there + back > 3 * direct && there + back > 60 * hours(a, b));
+      if (odd && there + back - direct > worst) [worst, at] = [there + back - direct, i];
+    }
+    if (!at) return list;
+    list.splice(at, 1);
+  }
+}
+
 export function prep(timeline, year) {
   const segs = timeline.semanticSegments.filter((s) => String(s?.startTime).startsWith(year));
   const acts = segs.filter((s) => s.activity).map((s) => ({
@@ -66,6 +87,14 @@ export function prep(timeline, year) {
     mode: String(s.activity.topCandidate?.type || 'UNKNOWN'), km: Math.max(0, Number(s.activity.distanceMeters) || 0) / 1000,
     a: ll(s.activity.start?.latLng), b: ll(s.activity.end?.latLng),
   })).filter((a) => a.a && a.b && a.to >= a.from).sort((x, y) => x.from - y.from);
+
+  // Google sometimes cuts a ride in two with a short piece of another vehicle in the middle: no time to change, so it was one ride.
+  acts.forEach((a, i) => {
+    const [before, after] = [acts[i - 1], acts[i + 1]];
+    if (!RIDES.includes(a.mode) || !RIDES.includes(before?.mode)) return;
+    const between = after?.mode === before.mode && a.to - a.from <= 10 * MINUTE && a.from - before.to <= 2 * MINUTE && after.from - a.to <= 2 * MINUTE;
+    if (between || a.to <= before.to) a.mode = before.mode;
+  });
 
   // In the air there is no GPS trail worth drawing: a flight is its arc from take-off to landing.
   const flights = acts.filter((a) => a.mode === 'FLYING');
@@ -85,14 +114,20 @@ export function prep(timeline, year) {
   }
 
   // Only points inside an activity are travel; the rest is GPS jitter while parked.
-  const days = new Map();
+  const days = new Map(), trips = new Map();
   let i = 0;
   for (const p of raw) {
     while (i < acts.length && acts[i].to < p.t) i++;
     const act = acts[i];
     if (!act || p.t < act.from) continue;
-    if (!days.has(p.date)) days.set(p.date, { date: p.date, points: [], km: 0 });
-    days.get(p.date).points.push({ c: p.c, mode: act.mode, trip: i });
+    (trips.get(i) || trips.set(i, []).get(i)).push(p);
+  }
+  for (const [trip, points] of trips) {
+    const { mode } = acts[trip];
+    for (const { c, date } of clean(points, TOP[mode] ?? 200)) {
+      if (!days.has(date)) days.set(date, { date, points: [], km: 0 });
+      days.get(date).points.push({ c, mode, trip });
+    }
   }
   for (const a of acts) if (days.has(a.date)) days.get(a.date).km += a.km;
 

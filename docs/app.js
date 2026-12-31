@@ -1,9 +1,9 @@
 // Draws each frame (map + text) on a canvas and encodes an MP4, all inside the browser.
-import { years, prep, normalize, cities } from './prep.js?v=2';
+import { years, prep, normalize, cities } from './prep.js?v=3';
 import { story, card, FPS, INTRO, MODES, modeInfo } from './story.js?v=7';
 import { demo } from './demo.js';
 import { clipLine } from './clip.js';
-import { followRoads } from './roads.js?v=7';
+import { followRoadsAside } from './roads.js?v=8';
 
 const { Muxer, ArrayBufferTarget } = Mp4Muxer; // loaded by index.html with an integrity hash
 const W = 1080, H = 1920;
@@ -57,18 +57,12 @@ async function loadData(year) {
   say('Loading map…');
   map ??= await (mapReady ??= makeMap()).catch((e) => { $('map').replaceChildren(); mapReady = null; throw e; });
   say('Following the roads…');
-  data.days = await (roads[year] ??= followRoads(data.days, loadTile).catch((e) => { console.warn(e); return data.days; }));
+  // The road data comes from the same map tiles the map draws, so no other server is involved.
+  const [tiles] = map.getSource(map.getLayer('roads-main').source).tiles;
+  data.days = await (roads[year] ??= followRoadsAside(data.days, tiles).catch((e) => { console.warn(e); return data.days; }));
   return data;
 }
 const loadScript = async (year) => story(await loadData(year), year);
-
-// The road data comes from the same map tiles the map draws, so no other server is involved.
-async function loadTile(z, x, y, signal) {
-  const [url] = map.getSource(map.getLayer('roads-main').source).tiles;
-  const reply = await fetch(url.replace('{z}', z).replace('{x}', x).replace('{y}', y), { signal });
-  if (!reply.ok) throw new Error(`Map tile ${reply.status}`);
-  return new Uint8Array(await reply.arrayBuffer());
-}
 
 // Real-time playback on the page. It does not wait for tiles, so it stays smooth.
 async function play() {
