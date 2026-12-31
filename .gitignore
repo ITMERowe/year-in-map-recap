@@ -1,0 +1,5 @@
+# Personal data never goes in the repo: Timeline exports and rendered videos.
+*.mp4
+*.png
+*.json
+!package.json

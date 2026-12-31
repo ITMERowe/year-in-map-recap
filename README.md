@@ -1,0 +1,39 @@
+# Travel Reel
+
+Turns a Google Maps Timeline export into a 45-second 1080x1920 map video for Instagram Reels, or a still end card for Stories. It runs fully in the browser; the file is never uploaded.
+
+- `docs/`: the website (no build step).
+- Timeline exports (`*.json`), videos and images (`*.mp4`, `*.png`) are in `.gitignore`.
+- `node check.mjs`: checks the parser, video script and demo routes.
+
+## Privacy and security
+
+- Your file is read in the page and kept in memory only. No cookies, storage, analytics or server.
+- A Content Security Policy blocks every network address except the CDN files below and the map tiles.
+- The two libraries are pinned to one version with an integrity hash, so a changed file will not run.
+- The map server (OpenFreeMap) sees which map areas your browser loads, and your IP address. So does the CDN (jsDelivr) for your IP address.
+
+## Run locally
+
+```powershell
+python -m http.server 8000 -d docs
+```
+
+## GitHub Pages
+
+Push this folder to a GitHub repository, then set Settings > Pages > Deploy from a branch > `main`, folder `/docs`.
+
+## Credits
+
+Map tiles: OpenFreeMap / OpenMapTiles. Map data: © OpenStreetMap contributors (ODbL). Home screen demo weeks are made up; their roads come from OSRM and routing.openstreetmap.de, their rail tracks from the Overpass API.
+
+## Not verified
+
+- The video, live playback, demo animation and screen transitions were not watched in motion. Only still frames were checked.
+- The story image and the share button were not tried on a real phone.
+- Not deployed to GitHub Pages. Tested from a local server in Edge only, not Chrome, Firefox, Safari or a real phone. The phone share button and screen wake lock never ran.
+- iPhone export support was built from third-party parser code, never tried with a real iPhone file. The export steps in the guide come from third-party guides.
+- Only tested with one real Timeline file, with one year and no flights. Flight drawing is checked with made-up data only.
+- On a slow connection, parts of the live map can stay blank for a moment until tiles arrive.
+- Not uploaded to Instagram. Text placement against the Reels buttons is estimated.
+- Distances and travel modes are Google's guesses. Where GPS is sparse, the path is a straight line.
