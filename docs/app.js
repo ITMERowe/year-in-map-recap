@@ -342,7 +342,7 @@ async function makeMap() {
   // Colour = travel mode. Rarely travelled = faint, often travelled = bright, almost white. Width never changes.
   const layout = { ...round, 'line-sort-key': ['get', 'heat'] };
   for (const source of ['path']) {
-    m.addLayer({ id: `${source}-glow`, type: 'line', source, layout, paint: { 'line-color': byMode(0), 'line-width': 12, 'line-blur': 9, 'line-opacity': byHeat(0, 0.12, 0.75) } });
+    m.addLayer({ id: `${source}-glow`, type: 'line', source, layout, paint: { 'line-color': byMode(0), 'line-width': 9, 'line-blur': 7, 'line-opacity': byHeat(0, 0.07, 0.4) } });
     m.addLayer({ id: `${source}-line`, type: 'line', source, layout, paint: { 'line-color': byHeat(byMode(0), byMode(0), byMode(2)), 'line-width': 3, 'line-opacity': byHeat(0.28, 0.75, 1) } });
   }
   // City names go on top of the roads and routes.
@@ -360,9 +360,9 @@ function highlight(end) {
   map.setPaintProperty('path-line', 'line-opacity', byHeat(mix(0.28, 0.85, end), mix(0.75, 0.95, end), 1));
   // Seen from far out, many nearly equal routes melt into a blob: tighten the lines and calm the glow.
   map.setPaintProperty('path-line', 'line-width', mix(3, 2.2, end));
-  map.setPaintProperty('path-glow', 'line-width', mix(12, 6, end));
-  map.setPaintProperty('path-glow', 'line-blur', mix(9, 5, end));
-  map.setPaintProperty('path-glow', 'line-opacity', byHeat(0.04 * end, mix(0.12, 0.08, end), mix(0.75, 0.25, end)));
+  map.setPaintProperty('path-glow', 'line-width', mix(9, 6, end));
+  map.setPaintProperty('path-glow', 'line-blur', mix(7, 5, end));
+  map.setPaintProperty('path-glow', 'line-opacity', byHeat(0.04 * end, mix(0.07, 0.08, end), mix(0.4, 0.25, end)));
 }
 
 // Moves the camera and, once a day, hands the map the finished days.
@@ -404,7 +404,7 @@ function drawToday(lines, head, mode, fading = []) {
       ctx[i ? 'lineTo' : 'moveTo'](x, y);
     });
     ctx.strokeStyle = modeInfo(lineMode)[0];
-    for (const [width, alpha] of [[12, 0.12], [7, 0.2], [3, 1]]) {
+    for (const [width, alpha] of [[10, 0.07], [6, 0.13], [3, 1]]) {
       ctx.lineWidth = width;
       ctx.globalAlpha = alpha * left;
       ctx.stroke();
