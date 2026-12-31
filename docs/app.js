@@ -137,7 +137,7 @@ $('file').addEventListener('change', async () => {
     // Keep only the trips and visits. The rest of the export (raw location signals, saved home and
     // work) is dropped at once. Nothing is stored or uploaded; closing the tab forgets it all.
     const text = await file.text();
-    if (!text.trim()) throw new Error(`Your phone says ${file.name} is empty, but it may be fine. In your Files app, make a copy of it, then pick the copy.`);
+    if (!text.trim()) throw new Error(`Your phone gave an empty ${file.name}. Choose it again: tap ☰, then your phone's name, then Download. Not Downloads.`);
     const { semanticSegments } = normalize(JSON.parse(text)) ?? {};
     timeline = { semanticSegments };
     $('file').value = '';
